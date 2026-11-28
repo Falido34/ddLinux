@@ -142,7 +142,7 @@ private fun RuntimeScreen(modifier: Modifier = Modifier) {
     }
     Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Runtime Linux", style = MaterialTheme.typography.headlineMedium)
-        Text("Diagnóstico local do ambiente Linux independente.")
+        Text("Diagnóstico do runtime Arch Linux ARM64 baseado no DroidDeck.")
         Card {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(status, style = MaterialTheme.typography.titleLarge)
@@ -164,7 +164,7 @@ private fun RuntimeScreen(modifier: Modifier = Modifier) {
                         probe = null
                     } finally { installing = false }
                 }
-            }, modifier = Modifier.fillMaxWidth()) { Text(if (installing) "Instalando Alpine Linux…" else "Instalar Alpine Linux ARM64") }
+            }, modifier = Modifier.fillMaxWidth()) { Text(if (installing) "Instalando Linux do DroidDeck…" else "Instalar Linux do DroidDeck ARM64") }
         }
         installStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         if (report.state == dev.ddlinux.app.runtime.RuntimeState.READY) {
@@ -202,8 +202,8 @@ private fun RuntimeScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
-        Text("O ddLinux está preparando um runtime próprio. Ele não acessa os arquivos privados do DroidDeck.", style = MaterialTheme.typography.bodyMedium)
-        Text("Distribuição: Alpine Linux ARM64. A instalação é feita no armazenamento privado do ddLinux, com verificação SHA-256 antes da extração.", style = MaterialTheme.typography.bodyMedium)
+        Text("O ddLinux utiliza a imagem oficial do runtime DroidDeck, instalada no armazenamento privado do próprio ddLinux.", style = MaterialTheme.typography.bodyMedium)
+        Text("Base: Arch Linux ARM64 do DroidDeck (DroidDeck-Components). A imagem é baixada da release oficial, validada por SHA-256 e instalada no armazenamento privado do ddLinux.", style = MaterialTheme.typography.bodyMedium)
     }
 }
 
