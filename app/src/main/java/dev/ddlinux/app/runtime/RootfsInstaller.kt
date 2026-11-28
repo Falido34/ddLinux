@@ -188,9 +188,10 @@ class RootfsInstaller(private val context: Context) {
 
         // Create links only after regular content, so archive links cannot redirect file writes.
         for (link in pending) {
-            val physicalLink = root.resolve(resolveVirtual(link.path.substringBeforeLast('/', "").let {
-                if (it.isEmpty()) link.path.substringAfterLast('/') else "$it/${link.path.substringAfterLast('/')}"
-            })).normalize()
+            val parentVirtual = link.path.substringBeforeLast('/', "")
+            val linkName = link.path.substringAfterLast('/')
+            val resolvedParent = if (parentVirtual.isEmpty()) "" else resolveVirtual(parentVirtual)
+            val physicalLink = root.resolve(if (resolvedParent.isEmpty()) linkName else "$resolvedParent/$linkName").normalize()
             val parent = physicalLink.parent ?: error("Link sem diretório pai.")
             Files.createDirectories(parent)
             val physicalTarget = root.resolve(resolveVirtual(link.target)).normalize()
