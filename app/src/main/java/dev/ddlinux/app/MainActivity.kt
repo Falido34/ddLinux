@@ -142,9 +142,9 @@ private fun RuntimeScreen(modifier: Modifier = Modifier) {
         work?.state == WorkInfo.State.RUNNING || work?.state == WorkInfo.State.BLOCKED
     val installStatus = when (work?.state) {
         WorkInfo.State.ENQUEUED -> "Instalação na fila…"
-        WorkInfo.State.RUNNING -> work.progress.getString(RootfsInstallWorker.KEY_STAGE) ?: "Instalando runtime Linux…"
+        WorkInfo.State.RUNNING -> work?.progress?.getString(RootfsInstallWorker.KEY_STAGE) ?: "Instalando runtime Linux…"
         WorkInfo.State.SUCCEEDED, WorkInfo.State.FAILED, WorkInfo.State.CANCELLED ->
-            work.outputData.getString(RootfsInstallWorker.KEY_RESULT)
+            work?.outputData?.getString(RootfsInstallWorker.KEY_RESULT)
         else -> null
     }
 
