@@ -28,6 +28,9 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import dev.ddlinux.app.runtime.RootfsInstallWorker
+import dev.ddlinux.app.runtime.DesktopPackInstallWorker
+import dev.ddlinux.app.runtime.DesktopPackInstaller
+import java.io.File
 import dev.ddlinux.app.runtime.RuntimeLog
 import dev.ddlinux.app.data.FlathubCatalog
 import dev.ddlinux.app.data.LinuxApp
@@ -153,6 +156,30 @@ private fun RuntimeScreen(modifier: Modifier = Modifier) {
     val work = workInfos.firstOrNull()
     val installing = work?.state == WorkInfo.State.ENQUEUED ||
         work?.state == WorkInfo.State.RUNNING || work?.state == WorkInfo.State.BLOCKED
+    val desktopWorkInfos by remember(context) {
+        WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWorkLiveData(DesktopPackInstallWorker.UNIQUE_WORK_NAME)
+    }.observeAsState(initial = emptyList())
+    val desktopWork = desktopWorkInfos.firstOrNull()
+    val desktopInstalling = desktopWork?.state == WorkInfo.State.ENQUEUED ||
+        desktopWork?.state == WorkInfo.State.RUNNING || desktopWork?.state == WorkInfo.State.BLOCKED
+    var desktopInstalled by remember(context) {
+        mutableStateOf(
+            File(context.filesDir, "linux/rootfs/${DesktopPackInstaller.MARKER}").let {
+                it.isFile && runCatching { it.readText().trim() == DesktopPackInstaller.TAG }.getOrDefault(false)
+            }
+        )
+    }
+    val desktopStatus = when (desktopWork?.state) {
+        WorkInfo.State.ENQUEUED -> "Instalação do KDE na fila…"
+        WorkInfo.State.RUNNING -> desktopWork.progress.getString(DesktopPackInstallWorker.KEY_STAGE) ?: "Instalando KDE Plasma…"
+        WorkInfo.State.SUCCEEDED, WorkInfo.State.FAILED, WorkInfo.State.CANCELLED ->
+            desktopWork.outputData.getString(DesktopPackInstallWorker.KEY_RESULT)
+        else -> null
+    }
+    LaunchedEffect(desktopWork?.id, desktopWork?.state) {
+        if (desktopWork?.state == WorkInfo.State.SUCCEEDED) desktopInstalled = true
+    }
     val installStatus = when (work?.state) {
         WorkInfo.State.ENQUEUED -> "Instalação na fila…"
         WorkInfo.State.RUNNING -> work?.progress?.getString(RootfsInstallWorker.KEY_STAGE) ?: "Instalando runtime Linux…"
@@ -203,6 +230,34 @@ private fun RuntimeScreen(modifier: Modifier = Modifier) {
         }
         installStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         if (report.state == dev.ddlinux.app.runtime.RuntimeState.READY) {
+            Card {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Desktop KDE Plasma", style = MaterialTheme.typography.titleLarge)
+                    Text(if (desktopInstalled) "Pacote desktop KDE instalado." else "Adiciona o ambiente gráfico KDE Plasma oficial do DroidDeck ao rootfs existente.")
+                    Text("Download verificado: 928 MiB • exige pelo menos 5 GiB livres adicionais. Seus arquivos pessoais e o rootfs não serão apagados.", style = MaterialTheme.typography.bodySmall)
+                    Button(
+                        enabled = !desktopInstalling && !desktopInstalled,
+                        onClick = {
+                            val request = OneTimeWorkRequestBuilder<DesktopPackInstallWorker>().build()
+                            WorkManager.getInstance(context).enqueueUniqueWork(
+                                DesktopPackInstallWorker.UNIQUE_WORK_NAME,
+                                ExistingWorkPolicy.KEEP,
+                                request
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(when {
+                            desktopInstalling -> "Instalando KDE Plasma…"
+                            desktopInstalled -> "KDE Plasma instalado"
+                            else -> "Instalar desktop KDE Plasma"
+                        })
+                    }
+                    desktopStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    if (desktopInstalling) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text("A instalação do desktop é uma etapa separada. A abertura do ambiente gráfico no visor Android ainda será integrada na próxima etapa.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                }
+            }
             OutlinedButton(enabled = !probing, onClick = {
                 scope.launch {
                     probing = true
