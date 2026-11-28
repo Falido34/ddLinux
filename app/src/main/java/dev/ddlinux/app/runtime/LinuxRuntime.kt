@@ -7,6 +7,7 @@ import java.io.File
 enum class RuntimeState {
     UNSUPPORTED_ABI,
     ENGINE_MISSING,
+    ENGINE_NOT_EXECUTABLE,
     ROOTFS_MISSING,
     ROOTFS_INCOMPLETE,
     READY
@@ -19,6 +20,7 @@ data class RuntimeReport(
     val rootfsPath: String,
     val detail: String
 ) {
+    // READY only means that the expected files exist; it is not an execution test.
     val canStart: Boolean get() = state == RuntimeState.READY
 }
 
@@ -28,17 +30,22 @@ data class RuntimeReport(
  */
 class LinuxRuntime(private val context: Context) {
     fun inspect(): RuntimeReport {
-        val architecture = Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
+        val supportedArm64 = Build.SUPPORTED_ABIS.firstOrNull { it == "arm64-v8a" }
+        val architecture = supportedArm64 ?: Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
         val rootfs = File(context.filesDir, "linux/rootfs")
         val engine = File(context.applicationInfo.nativeLibraryDir, "libproot.so")
 
-        if (Build.SUPPORTED_ABIS.none { it == "arm64-v8a" }) {
+        if (supportedArm64 == null) {
             return report(RuntimeState.UNSUPPORTED_ABI, architecture, null, rootfs,
                 "Esta primeira versão do runtime exige Android ARM64 (arm64-v8a).")
         }
         if (!engine.isFile) {
             return report(RuntimeState.ENGINE_MISSING, architecture, engine, rootfs,
                 "O motor PRoot ARM64 ainda não foi integrado ao APK.")
+        }
+        if (!engine.canExecute()) {
+            return report(RuntimeState.ENGINE_NOT_EXECUTABLE, architecture, engine, rootfs,
+                "O arquivo do motor existe, mas o Android não permite executá-lo.")
         }
         if (!rootfs.isDirectory) {
             return report(RuntimeState.ROOTFS_MISSING, architecture, engine, rootfs,
@@ -51,7 +58,7 @@ class LinuxRuntime(private val context: Context) {
                 "A imagem Linux está incompleta: faltam /etc/os-release ou /bin/sh.")
         }
         return report(RuntimeState.READY, architecture, engine, rootfs,
-            "Motor e sistema de arquivos encontrados. A validação de execução ainda é necessária.")
+            "Arquivos mínimos encontrados. A execução real ainda precisa ser validada.")
     }
 
     private fun report(
