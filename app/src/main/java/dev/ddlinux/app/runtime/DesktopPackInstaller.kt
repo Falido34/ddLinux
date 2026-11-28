@@ -45,12 +45,6 @@ class DesktopPackInstaller(private val context: Context) {
         try {
             if (!root.isDirectory || !File(root, "etc/os-release").isFile)
                 error("Instale e valide o runtime Arch Linux ARM64 antes do desktop.")
-            val marker = File(root, MARKER)
-            if (marker.isFile && marker.readText().trim() == TAG &&
-                File(root, "usr/bin/kwin_wayland").isFile &&
-                File(root, "usr/bin/startplasma-wayland").isFile)
-                return@withContext DesktopInstallResult(true, "KDE Plasma $TAG já está instalado e verificado.")
-
             val lock = RandomAccessFile(File(linuxDir, "install.lock"), "rw")
             lockFile = lock
             while (fileLock == null) {
@@ -58,6 +52,19 @@ class DesktopPackInstaller(private val context: Context) {
                 try { fileLock = lock.channel.tryLock() } catch (_: java.nio.channels.OverlappingFileLockException) { }
                 if (fileLock == null) kotlinx.coroutines.delay(500)
             }
+            onProgress("Instalando ferramentas oficiais de integração DroidDeck…")
+            val integrationFiles = DroidDeckIntegrationInstaller.install(context, root)
+            RuntimeLog.write(context, "INFO", "Camada de integração DroidDeck instalada: ${integrationFiles.size} arquivos.")
+
+            val marker = File(root, MARKER)
+            if (marker.isFile && marker.readText().trim() == TAG &&
+                File(root, "usr/bin/kwin_wayland").isFile &&
+                File(root, "usr/bin/startplasma-wayland").isFile &&
+                DroidDeckIntegrationInstaller.isInstalled(root)) {
+                onProgress("KDE e integração DroidDeck já estão instalados e verificados.")
+                return@withContext DesktopInstallResult(true, "KDE Plasma $TAG e integração DroidDeck já instalados.")
+            }
+
             val free = StatFs(context.filesDir.absolutePath).availableBytes
             if (free < SIZE + MIN_EXTRA_SPACE)
                 error("Espaço insuficiente: o desktop precisa de aproximadamente 928 MiB para download e 5 GiB livres para extração.")
@@ -83,6 +90,8 @@ class DesktopPackInstaller(private val context: Context) {
             if (!File(root, "usr/bin/kwin_wayland").isFile ||
                 !File(root, "usr/bin/startplasma-wayland").isFile)
                 error("Os executáveis essenciais do KDE não foram encontrados após a extração.")
+            if (!DroidDeckIntegrationInstaller.isInstalled(root))
+                error("A camada de integração DroidDeck não passou na validação; droiddeck-desktop ou auxiliares ausentes.")
             File(root, MARKER).writeText(TAG + "\n")
             FileOutputStream(File(root, MARKER), true).use { it.fd.sync() }
             staging.deleteRecursively()
