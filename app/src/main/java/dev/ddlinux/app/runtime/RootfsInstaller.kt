@@ -86,7 +86,9 @@ class RootfsInstaller(private val context: Context) {
             RuntimeLog.write(context, "INFO", "Extração concluída; validando arquivos essenciais.")
             // Match DroidDeck runtime paths and accept the /usr/local/bin layout used by component builds.
             val shell = File(staging, "usr/bin/env")
-            val session = File(staging, "usr/local/bin/droiddeck-session")
+            // linuxfs-r9 is the base Arch Linux ARM64 rootfs. DroidDeck's
+            // application overlay (including droiddeck-session and its companion
+            // tools) is a separate layer and must not be mistaken for base files.
             val gamescopeCandidates = listOf(
                 File(staging, "usr/bin/gamescope"),
                 File(staging, "usr/games/gamescope"),
@@ -95,12 +97,11 @@ class RootfsInstaller(private val context: Context) {
             val gamescope = gamescopeCandidates.firstOrNull { it.isFile }
             val missing = buildList {
                 if (!shell.isFile) add("usr/bin/env")
-                if (!session.isFile) add("usr/local/bin/droiddeck-session")
                 if (gamescope == null) add("gamescope (usr/bin, usr/games ou usr/local/bin)")
             }
             if (missing.isNotEmpty()) {
-                val details = "Validação do rootfs falhou; ausentes: " + missing.joinToString() +
-                    ". Presentes: env=" + shell.exists() + ", session=" + session.exists() +
+                val details = "Validação do rootfs base falhou; ausentes: " + missing.joinToString() +
+                    ". Presentes: env=" + shell.exists() +
                     ", gamescope=" + gamescopeCandidates.joinToString { it.relativeTo(staging).path + ":" + it.exists() }
                 RuntimeLog.write(context, "ERROR", details)
                 error(details)
@@ -134,7 +135,6 @@ class RootfsInstaller(private val context: Context) {
     private fun isValidInstalledRootfs(root: File): Boolean =
         File(root, ".version").let { it.isFile && it.readText().trim() == VERSION } &&
             File(root, "usr/bin/env").isFile &&
-            File(root, "usr/local/bin/droiddeck-session").isFile &&
             listOf("usr/bin/gamescope", "usr/games/gamescope", "usr/local/bin/gamescope")
                 .any { File(root, it).isFile }
 
