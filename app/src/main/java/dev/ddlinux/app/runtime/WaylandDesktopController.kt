@@ -68,6 +68,10 @@ class WaylandDesktopController(private val context: Context) {
         return "Sessão KDE iniciada. Aguardando o primeiro quadro."
     }
 
+    fun sendTouch(action: Int, pointerId: Int, x: Int, y: Int) {
+        if (compositorStarted.get()) runCatching { WaylandCompositor.nativeSendTouch(action, pointerId, x, y) }
+    }
+
     fun updateSurface(surface: Surface) {
         if (compositorStarted.get()) runCatching { WaylandCompositor.nativeSetSurface(surface) }
     }
