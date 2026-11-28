@@ -68,13 +68,13 @@ class LinuxRuntime(private val context: Context) {
         }
         if (!rootfs.isDirectory) {
             return report(RuntimeState.ROOTFS_MISSING, architecture, engine, rootfs,
-                "A distribuição Linux ainda não foi instalada.")
+                "O runtime Linux ARM64 do DroidDeck ainda não foi instalado.")
         }
         val release = File(rootfs, "etc/os-release")
         val shell = File(rootfs, "bin/sh")
         if (!release.isFile || !shell.exists()) {
             return report(RuntimeState.ROOTFS_INCOMPLETE, architecture, engine, rootfs,
-                "A imagem Linux está incompleta: faltam /etc/os-release ou /bin/sh.")
+                "A imagem do runtime DroidDeck está incompleta: faltam /etc/os-release ou /bin/sh.")
         }
         return report(RuntimeState.READY, architecture, engine, rootfs,
             "Arquivos mínimos encontrados. A execução real ainda precisa ser validada.")
@@ -122,7 +122,7 @@ class LinuxRuntime(private val context: Context) {
         try {
             val child = ProcessBuilder(
                 engine.absolutePath, "-r", rootfs.absolutePath, "-w", "/",
-                "/bin/sh", "-c", "echo DDLINUX_ROOTFS_OK; uname -m; id; cat /etc/alpine-release"
+                "/bin/sh", "-c", "echo DDLINUX_ROOTFS_OK; uname -m; id; cat /etc/os-release"
             ).redirectErrorStream(true).apply {
                 environment()["PROOT_LOADER"] = loader.absolutePath
                 val loader32 = File(nativeDir, "libproot-loader32.so")
