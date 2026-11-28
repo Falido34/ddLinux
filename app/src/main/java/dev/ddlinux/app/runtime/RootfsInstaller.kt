@@ -295,7 +295,17 @@ class RootfsInstaller(private val context: Context) {
                 Files.createDirectories(linkPath.parent)
                 if (Files.exists(linkPath, java.nio.file.LinkOption.NOFOLLOW_LINKS))
                     error("Destino de hard link já existe: ${link.path}")
-                Files.createLink(linkPath, targetPath)
+                // Android app sandboxes/filesystems may deny inode hard links even
+                // when both paths are inside filesDir. Materialize TAR hard links
+                // as independent regular-file copies; this avoids requiring link(2).
+                val targetFile = targetPath.toFile()
+                val linkFile = linkPath.toFile()
+                val targetLength = targetFile.length()
+                if (expanded + targetLength > MAX_EXPANDED_BYTES)
+                    error("Rootfs excede o limite ao materializar hard link: " + link.path)
+                Files.copy(targetPath, linkPath)
+                expanded += targetLength
+                linkFile.setExecutable(targetFile.canExecute(), false)
                 iterator.remove()
                 created++
             }
