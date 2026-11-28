@@ -133,8 +133,8 @@ class LinuxRuntime(private val context: Context) {
                 "/bin/sh", "-c",
                 "export PATH='$guestPath'; " +
                     "echo DDLINUX_ROOTFS_OK; " +
-                    "echo PATH=\\"\$PATH\\"; " +
-                    "for cmd in uname id cat; do command -v \\"\$cmd\\" || true; done; " +
+                    "echo PATH=\$PATH; " +
+                    "for cmd in uname id cat; do command -v \$cmd || true; done; " +
                     "uname -m; id; cat /etc/os-release"
             ).redirectErrorStream(true).apply {
                 environment()["PROOT_LOADER"] = loader.absolutePath
