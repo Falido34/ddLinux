@@ -18,7 +18,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
-import org.apache.commons.compress.compressors.zstandard.ZstdCompressorInputStream
+import com.github.luben.zstd.ZstdInputStream
 
 data class RootfsInstallResult(val success: Boolean, val message: String)
 
@@ -196,8 +196,10 @@ class RootfsInstaller(private val context: Context) {
             error("Ciclo de links simbólicos no rootfs.")
         }
 
-        ZstdCompressorInputStream(BufferedInputStream(FileInputStream(archive))).use { zstd ->
-            TarArchiveInputStream(zstd).use { tar ->
+        RuntimeLog.write(context, "INFO", "Inicializando decodificador Zstandard nativo ARM64…")
+        ZstdInputStream(BufferedInputStream(FileInputStream(archive), 1024 * 1024)).use { zstd ->
+            RuntimeLog.write(context, "INFO", "Decodificador Zstandard inicializado; abrindo fluxo TAR…")
+            TarArchiveInputStream(zstd, 1024 * 1024).use { tar ->
                 while (true) {
                     kotlinx.coroutines.currentCoroutineContext().ensureActive()
                     val entry = tar.nextTarEntry ?: break
