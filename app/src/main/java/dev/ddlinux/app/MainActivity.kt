@@ -209,7 +209,7 @@ private fun RuntimeScreen(modifier: Modifier = Modifier) {
                     graphicsDiagnostic = null
                     try {
                         val result = sessionManager.runCommand(GraphicsDiagnostics.COMMAND, 45)
-                        graphicsDiagnostic = result.output + if (result.success) "" else "\\n[exit code: ${result.exitCode ?: "indisponível"}]"
+                        graphicsDiagnostic = result.output + if (result.success) "" else "\n[exit code: ${result.exitCode ?: "indisponível"}]"
                     } catch (e: Exception) {
                         graphicsDiagnostic = "Falha no diagnóstico: ${e.message ?: e.javaClass.simpleName}"
                     } finally {
