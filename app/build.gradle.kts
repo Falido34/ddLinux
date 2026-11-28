@@ -35,6 +35,6 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("org.apache.commons:commons-compress:1.27.1")
     // Android AAR supplies the ARM64 native Zstandard decoder required by the rootfs archive.
-    implementation("com.github.luben:zstd-jni:1.5.7-28@aar")
+    implementation("com.github.luben:zstd-jni:1.5.6-9@aar")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
