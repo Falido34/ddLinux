@@ -40,6 +40,7 @@ class RootfsInstaller(private val context: Context) {
             if (!linuxDir.exists() && !linuxDir.mkdirs()) error("Não foi possível criar o diretório Linux.")
             val free = StatFs(context.filesDir.absolutePath).availableBytes
             if (free < 5L * 1024 * 1024 * 1024) error("Espaço insuficiente: o runtime DroidDeck precisa de pelo menos 5 GB livres para instalação.")
+            RuntimeLog.write(context, "INFO", "Iniciando instalação $VERSION; espaço livre=$free bytes")
             report("Baixando runtime ARM64 oficial do DroidDeck (até 1,2 GB)…")
             downloadFile(ARCHIVE_URL, archive)
             if (archive.length() !in 1..MAX_ARCHIVE_BYTES) error("Tamanho do arquivo compactado fora do limite permitido.")
@@ -67,10 +68,12 @@ class RootfsInstaller(private val context: Context) {
             report("Runtime Linux do DroidDeck instalado.")
             RootfsInstallResult(true, "Runtime Arch Linux ARM64 do DroidDeck ($VERSION) instalado e verificado.")
         } catch (cancelled: CancellationException) {
+            RuntimeLog.write(context, "WARN", "Instalação cancelada durante processamento.", cancelled)
             staging.deleteRecursively()
             archive.delete()
             throw cancelled
         } catch (e: Exception) {
+            RuntimeLog.write(context, "ERROR", "Erro durante instalação do rootfs.", e)
             staging.deleteRecursively()
             archive.delete()
             RootfsInstallResult(false, "${e.javaClass.simpleName}: ${e.message ?: "Falha desconhecida ao instalar o runtime DroidDeck."}")
