@@ -6,12 +6,15 @@ import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.RandomAccessFile
+import java.nio.channels.OverlappingFileLockException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.file.Files
 import java.nio.file.Paths
 import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
@@ -36,21 +39,50 @@ class RootfsInstaller(private val context: Context) {
         val archive = File(context.cacheDir, "droiddeck-linuxfs-r9.tar.zst")
         val staging = File(linuxDir, "rootfs-staging")
         val target = File(linuxDir, "rootfs")
+        var lockFile: RandomAccessFile? = null
+        var fileLock: java.nio.channels.FileLock? = null
         try {
             if (!linuxDir.exists() && !linuxDir.mkdirs()) error("Não foi possível criar o diretório Linux.")
+            lockFile = RandomAccessFile(File(linuxDir, "install.lock"), "rw")
+            while (fileLock == null) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                try { fileLock = lockFile.channel.tryLock() } catch (_: OverlappingFileLockException) { }
+                if (fileLock == null) kotlinx.coroutines.delay(500)
+            }
+            RuntimeLog.write(context, "INFO", "Bloqueio exclusivo de instalação adquirido.")
+            if (isValidInstalledRootfs(target)) {
+                report("Runtime Linux do DroidDeck já está instalado.")
+                return@withContext RootfsInstallResult(true, "Runtime Arch Linux ARM64 do DroidDeck ($VERSION) já instalado e verificado.")
+            }
             val free = StatFs(context.filesDir.absolutePath).availableBytes
             if (free < 5L * 1024 * 1024 * 1024) error("Espaço insuficiente: o runtime DroidDeck precisa de pelo menos 5 GB livres para instalação.")
             RuntimeLog.write(context, "INFO", "Iniciando instalação $VERSION; espaço livre=$free bytes")
-            report("Baixando runtime ARM64 oficial do DroidDeck (até 1,2 GB)…")
-            downloadFile(ARCHIVE_URL, archive)
-            if (archive.length() !in 1..MAX_ARCHIVE_BYTES) error("Tamanho do arquivo compactado fora do limite permitido.")
+            val validArchive = archive.isFile && archive.length() in 1..MAX_ARCHIVE_BYTES && sha256(archive).equals(SHA256, true)
+            if (validArchive) {
+                RuntimeLog.write(context, "INFO", "Arquivo compactado existente validado; reutilizando download.")
+            } else {
+                if (archive.exists()) archive.delete()
+                report("Baixando runtime ARM64 oficial do DroidDeck (até 1,2 GB)…")
+                val partial = File(context.cacheDir, archive.name + ".part")
+                partial.delete()
+                downloadFile(ARCHIVE_URL, partial)
+                if (partial.length() !in 1..MAX_ARCHIVE_BYTES) error("Tamanho do arquivo compactado fora do limite permitido.")
+                if (!partial.renameTo(archive)) error("Não foi possível finalizar o arquivo baixado.")
+            }
             report("Verificando SHA-256 do runtime DroidDeck…")
-            val actual = sha256(archive)
-            if (!actual.equals(SHA256, ignoreCase = true)) error("SHA-256 divergente. O arquivo foi rejeitado.")
+            if (!sha256(archive).equals(SHA256, true)) {
+                archive.delete()
+                error("SHA-256 divergente. O arquivo foi rejeitado.")
+            }
             report("Extraindo Arch Linux ARM do DroidDeck com validação de caminhos…")
+            RuntimeLog.write(context, "INFO", "Extração iniciada; arquivo validado=${archive.length()} bytes.")
             if (staging.exists() && !staging.deleteRecursively()) error("Não foi possível limpar a extração anterior.")
             if (!staging.mkdirs()) error("Não foi possível preparar a extração.")
-            extractSafely(archive, staging)
+            extractSafely(archive, staging) { message ->
+                RuntimeLog.write(context, "INFO", message)
+                report(message)
+            }
+            RuntimeLog.write(context, "INFO", "Extração concluída; validando arquivos essenciais.")
             val shell = File(staging, "usr/bin/env")
             val session = File(staging, "usr/local/bin/droiddeck-session")
             val gamescope = File(staging, "usr/bin/gamescope").exists() || File(staging, "usr/games/gamescope").exists()
@@ -68,17 +100,24 @@ class RootfsInstaller(private val context: Context) {
             report("Runtime Linux do DroidDeck instalado.")
             RootfsInstallResult(true, "Runtime Arch Linux ARM64 do DroidDeck ($VERSION) instalado e verificado.")
         } catch (cancelled: CancellationException) {
-            RuntimeLog.write(context, "WARN", "Instalação cancelada durante processamento.", cancelled)
+            RuntimeLog.write(context, "WARN", "Instalação cancelada; arquivo baixado preservado para reutilização.", cancelled)
             staging.deleteRecursively()
-            archive.delete()
             throw cancelled
         } catch (e: Exception) {
             RuntimeLog.write(context, "ERROR", "Erro durante instalação do rootfs.", e)
             staging.deleteRecursively()
-            archive.delete()
             RootfsInstallResult(false, "${e.javaClass.simpleName}: ${e.message ?: "Falha desconhecida ao instalar o runtime DroidDeck."}")
+        } finally {
+            try { fileLock?.release() } catch (_: Exception) { }
+            try { lockFile?.close() } catch (_: Exception) { }
         }
     }
+
+    private fun isValidInstalledRootfs(root: File): Boolean =
+        File(root, ".version").let { it.isFile && it.readText().trim() == VERSION } &&
+            File(root, "usr/bin/env").isFile &&
+            File(root, "usr/local/bin/droiddeck-session").isFile &&
+            (File(root, "usr/bin/gamescope").exists() || File(root, "usr/games/gamescope").exists())
 
     private fun downloadFile(address: String, destination: File) {
         val connection = URL(address).openConnection() as HttpURLConnection
@@ -121,12 +160,14 @@ class RootfsInstaller(private val context: Context) {
 
     private data class PendingLink(val path: String, val target: String)
 
-    private fun extractSafely(archive: File, destination: File) {
+    private suspend fun extractSafely(archive: File, destination: File, onProgress: suspend (String) -> Unit) {
         val root = destination.toPath().toAbsolutePath().normalize()
         val links = linkedMapOf<String, String>()
         val pending = mutableListOf<PendingLink>()
         var expanded = 0L
         var entries = 0
+        var lastReportedBytes = 0L
+        var lastReportedEntries = 0
 
         fun safeName(raw: String): String {
             val cleaned = raw.removePrefix("./").trimEnd('/')
@@ -156,8 +197,14 @@ class RootfsInstaller(private val context: Context) {
         ZstdCompressorInputStream(BufferedInputStream(FileInputStream(archive))).use { zstd ->
             TarArchiveInputStream(zstd).use { tar ->
                 while (true) {
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
                     val entry = tar.nextTarEntry ?: break
                     if (++entries > MAX_ENTRIES) error("O rootfs contém entradas demais.")
+                    if (entries - lastReportedEntries >= 250 || expanded - lastReportedBytes >= 64L * 1024 * 1024) {
+                        onProgress("Extraindo Linux: $entries entradas, ${expanded / (1024 * 1024)} MiB; arquivo: ${entry.name.take(100)}")
+                        lastReportedEntries = entries
+                        lastReportedBytes = expanded
+                    }
                     val raw = entry.name.trim()
                     if (raw == "." || raw == "./" || raw.isEmpty()) {
                         if (!entry.isDirectory) error("Entrada raiz inválida no TAR.")
@@ -195,7 +242,6 @@ class RootfsInstaller(private val context: Context) {
                                 out.write(buffer, 0, count)
                                 copied += count
                             }
-                            out.fd.sync()
                         }
                         output.toFile().setExecutable((entry.mode and 73) != 0, false)
                     }
@@ -203,7 +249,9 @@ class RootfsInstaller(private val context: Context) {
             }
         }
 
+        onProgress("Arquivos extraídos; processando ${pending.size} links simbólicos…")
         for (link in pending) {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
             val parentVirtual = link.path.substringBeforeLast('/', "")
             val leaf = link.path.substringAfterLast('/')
             val parentResolved = if (parentVirtual.isEmpty()) "" else resolveVirtual(parentVirtual)
