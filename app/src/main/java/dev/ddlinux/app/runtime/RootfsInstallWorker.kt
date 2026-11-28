@@ -18,7 +18,7 @@ class RootfsInstallWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        RuntimeLog.write(applicationContext, "INFO", "Worker de instalação iniciado. attempt=$runAttemptCount")
+        RuntimeLog.write(applicationContext, "INFO", "Worker de instalação iniciado. id=$id attempt=$runAttemptCount")
         return try {
             setForeground(foregroundInfo("Preparando instalação do Linux…"))
             val result = RootfsInstaller(applicationContext).install { stage ->
