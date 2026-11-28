@@ -48,8 +48,8 @@ private fun DdLinuxApp() {
     var tab by remember { mutableIntStateOf(0) }
     Scaffold(bottomBar = {
         NavigationBar {
-            val labels = listOf("Início", "Loja", "Terminal", "Ferramentas")
-            val icons = listOf(Icons.Default.Home, Icons.Default.Store, Icons.Default.Terminal, Icons.Default.Build)
+            val labels = listOf("Início", "Loja", "Desktop", "Terminal", "Ferramentas")
+            val icons = listOf(Icons.Default.Home, Icons.Default.Store, Icons.Default.DesktopWindows, Icons.Default.Terminal, Icons.Default.Build)
             labels.forEachIndexed { index, label ->
                 NavigationBarItem(selected = tab == index, onClick = { tab = index },
                     icon = { Icon(icons[index], contentDescription = null) }, label = { Text(label) })
@@ -59,7 +59,8 @@ private fun DdLinuxApp() {
         when (tab) {
             0 -> HomeScreen(Modifier.padding(padding))
             1 -> StoreScreen(Modifier.padding(padding))
-            2 -> TerminalScreen(Modifier.padding(padding))
+            2 -> DesktopScreen(Modifier.padding(padding))
+            3 -> TerminalScreen(Modifier.padding(padding))
             else -> RuntimeScreen(Modifier.padding(padding))
         }
     }
@@ -81,7 +82,7 @@ private fun HomeScreen(modifier: Modifier = Modifier) {
         Card {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Runtime Linux", style = MaterialTheme.typography.titleLarge)
-                Text("A conexão para instalar e executar aplicativos ainda está em desenvolvimento.")
+                Text("Arch Linux ARM64 com sessão gráfica KDE pelo compositor Wayland do DroidDeck.")
             }
         }
     }
