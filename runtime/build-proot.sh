@@ -44,6 +44,11 @@ if [ ! -d "$PROOT/.git" ]; then
 fi
 git -C "$PROOT" fetch --quiet origin "$PROOT_COMMIT"
 git -C "$PROOT" checkout --quiet --detach "$PROOT_COMMIT"
+# Some source snapshots omit this documentation-generated header from the
+# working tree; restore it directly from the pinned Git object before compiling.
+mkdir -p "$PROOT/src/cli"
+git -C "$PROOT" show "$PROOT_COMMIT:src/cli/cli.h" > "$PROOT/src/cli/cli.h"
+test -s "$PROOT/src/cli/cli.h" || { echo "Missing generated PRoot CLI header" >&2; exit 1; }
 # Android/Bionic uses strcmp and memset in this source file; ensure string.h
 # is present without relying on a fragile unified-diff hunk.
 python3 - "$PROOT/src/extension/ashmem_memfd/ashmem_memfd.c" <<'PY'
