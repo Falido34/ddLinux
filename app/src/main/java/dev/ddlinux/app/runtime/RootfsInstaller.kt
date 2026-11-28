@@ -1,6 +1,7 @@
 package dev.ddlinux.app.runtime
 
 import android.content.Context
+import android.os.StatFs
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileInputStream
@@ -8,85 +9,80 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.file.Files
-import java.nio.file.Path
+import java.nio.file.Paths
 import java.security.MessageDigest
-import java.util.zip.GZIPInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
+import org.apache.commons.compress.compressors.zstandard.ZstdCompressorInputStream
 
 data class RootfsInstallResult(val success: Boolean, val message: String)
 
 class RootfsInstaller(private val context: Context) {
     companion object {
-        private const val VERSION = "3.24.4"
-        private const val FILE_NAME = "alpine-minirootfs-$VERSION-aarch64.tar.gz"
-        private const val BASE_URL = "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/aarch64/"
-        private const val MAX_ARCHIVE_BYTES = 64L * 1024 * 1024
-        private const val MAX_EXPANDED_BYTES = 512L * 1024 * 1024
-        private const val MAX_ENTRIES = 80000
+        // Same immutable ARM64 rootfs release used by DroidDeck (DroidDeck-Components/linuxfs.json).
+        private const val VERSION = "linuxfs-r9"
+        private const val ARCHIVE_URL = "https://github.com/Droid-Deck/DroidDeck-Components/releases/download/linuxfs-r9/linuxfs.tar.zst"
+        private const val SHA256 = "d3240c1531531615b0dd06b6ad56e92db9015a8641eb18c3a613835ae45992e7"
+        private const val MAX_ARCHIVE_BYTES = 1_200L * 1024 * 1024
+        private const val MAX_EXPANDED_BYTES = 8L * 1024 * 1024 * 1024
+        private const val MAX_ENTRIES = 400_000
     }
 
     suspend fun install(onProgress: (String) -> Unit = {}): RootfsInstallResult = withContext(Dispatchers.IO) {
         val linuxDir = File(context.filesDir, "linux")
-        val archive = File(linuxDir, "alpine-rootfs.tar.gz")
+        val archive = File(context.cacheDir, "droiddeck-linuxfs-r9.tar.zst")
         val staging = File(linuxDir, "rootfs-staging")
         val target = File(linuxDir, "rootfs")
         try {
             if (!linuxDir.exists() && !linuxDir.mkdirs()) error("Não foi possível criar o diretório Linux.")
-            onProgress("Baixando checksum oficial do Alpine $VERSION…")
-            val checksumText = downloadText(BASE_URL + "$FILE_NAME.sha256")
-            val expected = checksumText.trim().split(Regex("\\s+")).firstOrNull()
-                ?.lowercase()?.takeIf { it.matches(Regex("[0-9a-f]{64}")) }
-                ?: error("O servidor não forneceu um SHA-256 válido.")
-            onProgress("Baixando rootfs ARM64 (aprox. 4 MB)…")
-            downloadFile(BASE_URL + FILE_NAME, archive)
+            val free = StatFs(context.filesDir.absolutePath).availableBytes
+            if (free < 5L * 1024 * 1024 * 1024) error("Espaço insuficiente: o runtime DroidDeck precisa de pelo menos 5 GB livres para instalação.")
+            onProgress("Baixando runtime ARM64 oficial do DroidDeck (até 1,2 GB)…")
+            downloadFile(ARCHIVE_URL, archive)
             if (archive.length() !in 1..MAX_ARCHIVE_BYTES) error("Tamanho do arquivo compactado fora do limite permitido.")
-            onProgress("Verificando SHA-256…")
+            onProgress("Verificando SHA-256 do runtime DroidDeck…")
             val actual = sha256(archive)
-            if (!actual.equals(expected, ignoreCase = true)) error("SHA-256 divergente. O arquivo foi rejeitado.")
-            onProgress("Extraindo distribuição com validação de caminhos…")
-            if (staging.exists()) staging.deleteRecursively()
+            if (!actual.equals(SHA256, ignoreCase = true)) error("SHA-256 divergente. O arquivo foi rejeitado.")
+            onProgress("Extraindo Arch Linux ARM do DroidDeck com validação de caminhos…")
+            if (staging.exists() && !staging.deleteRecursively()) error("Não foi possível limpar a extração anterior.")
             if (!staging.mkdirs()) error("Não foi possível preparar a extração.")
             extractSafely(archive, staging)
-            val release = File(staging, "etc/os-release")
-            val shell = File(staging, "bin/sh")
-            if (!release.isFile || !shell.exists()) error("A imagem não contém /etc/os-release e /bin/sh.")
-            if (target.exists() && !target.deleteRecursively()) error("Não foi possível substituir a instalação anterior.")
-            if (!staging.renameTo(target)) error("Não foi possível ativar o rootfs instalado.")
+            val shell = File(staging, "usr/bin/env")
+            val session = File(staging, "usr/local/bin/droiddeck-session")
+            val gamescope = File(staging, "usr/bin/gamescope").exists() || File(staging, "usr/games/gamescope").exists()
+            if (!shell.exists() || !session.isFile || !gamescope) error("O arquivo não corresponde ao runtime Linux ARM64 do DroidDeck ou está incompleto.")
+            File(staging, ".version").writeText(VERSION)
+            val backup = File(linuxDir, "rootfs-old")
+            if (backup.exists() && !backup.deleteRecursively()) error("Não foi possível remover o rootfs anterior.")
+            if (target.exists() && !target.renameTo(backup)) error("Não foi possível preservar a instalação anterior.")
+            if (!staging.renameTo(target)) {
+                if (backup.exists()) backup.renameTo(target)
+                error("Não foi possível ativar o rootfs DroidDeck.")
+            }
+            backup.deleteRecursively()
             archive.delete()
-            onProgress("Alpine Linux $VERSION instalado.")
-            RootfsInstallResult(true, "Alpine Linux $VERSION ARM64 instalado e verificado.")
+            onProgress("Runtime Linux do DroidDeck instalado.")
+            RootfsInstallResult(true, "Runtime Arch Linux ARM64 do DroidDeck ($VERSION) instalado e verificado.")
         } catch (e: Exception) {
             staging.deleteRecursively()
             archive.delete()
-            RootfsInstallResult(false, e.message ?: "Falha desconhecida ao instalar a distribuição.")
+            RootfsInstallResult(false, e.message ?: "Falha desconhecida ao instalar o runtime DroidDeck.")
         }
-    }
-
-    private fun downloadText(address: String): String {
-        val connection = URL(address).openConnection() as HttpURLConnection
-        connection.connectTimeout = 15000
-        connection.readTimeout = 20000
-        connection.instanceFollowRedirects = true
-        try {
-            if (connection.responseCode != HttpURLConnection.HTTP_OK) error("HTTP ${connection.responseCode} ao obter checksum.")
-            return connection.inputStream.bufferedReader(Charsets.US_ASCII).use { it.readText() }
-        } finally { connection.disconnect() }
     }
 
     private fun downloadFile(address: String, destination: File) {
         val connection = URL(address).openConnection() as HttpURLConnection
-        connection.connectTimeout = 15000
-        connection.readTimeout = 30000
+        connection.connectTimeout = 20_000
+        connection.readTimeout = 60_000
         connection.instanceFollowRedirects = true
         try {
-            if (connection.responseCode != HttpURLConnection.HTTP_OK) error("HTTP ${connection.responseCode} ao baixar rootfs.")
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) error("HTTP ${connection.responseCode} ao baixar o runtime DroidDeck.")
             val declared = connection.contentLengthLong
             if (declared > MAX_ARCHIVE_BYTES) error("O arquivo excede o limite de download.")
             connection.inputStream.use { input ->
                 FileOutputStream(destination).use { output ->
-                    val buffer = ByteArray(32768)
+                    val buffer = ByteArray(64 * 1024)
                     var total = 0L
                     while (true) {
                         val count = input.read(buffer)
@@ -104,7 +100,7 @@ class RootfsInstaller(private val context: Context) {
     private fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         FileInputStream(file).use { input ->
-            val buffer = ByteArray(32768)
+            val buffer = ByteArray(64 * 1024)
             while (true) {
                 val count = input.read(buffer)
                 if (count < 0) break
@@ -126,7 +122,7 @@ class RootfsInstaller(private val context: Context) {
         fun safeName(raw: String): String {
             val cleaned = raw.removePrefix("./").trimEnd('/')
             if (cleaned.isBlank() || cleaned.startsWith("/") || cleaned.split('/').any { it == ".." || it.isBlank() })
-                error("Caminho inválido no arquivo: $raw")
+                error("Caminho inválido no arquivo TAR: $raw")
             return cleaned
         }
 
@@ -148,25 +144,22 @@ class RootfsInstaller(private val context: Context) {
             error("Ciclo de links simbólicos no rootfs.")
         }
 
-        GZIPInputStream(BufferedInputStream(FileInputStream(archive))).use { gzip ->
-            TarArchiveInputStream(gzip).use { tar ->
+        ZstdCompressorInputStream(BufferedInputStream(FileInputStream(archive))).use { zstd ->
+            TarArchiveInputStream(zstd).use { tar ->
                 while (true) {
                     val entry = tar.nextTarEntry ?: break
-                    entries++
-                    if (entries > MAX_ENTRIES) error("O rootfs contém entradas demais.")
-                    // TAR archives commonly include a top-level "." or "./" directory entry.
-                    // It represents the extraction root itself and must not be treated as a file path.
-                    val rawName = entry.name.trim()
-                    if (rawName == "." || rawName == "./" || rawName == "") {
-                        if (!entry.isDirectory) error("Entrada raiz inválida no arquivo TAR.")
+                    if (++entries > MAX_ENTRIES) error("O rootfs contém entradas demais.")
+                    val raw = entry.name.trim()
+                    if (raw == "." || raw == "./" || raw.isEmpty()) {
+                        if (!entry.isDirectory) error("Entrada raiz inválida no TAR.")
                         continue
                     }
-                    val name = safeName(rawName)
+                    val name = safeName(raw)
                     if (entry.isSymbolicLink) {
                         val rawTarget = entry.linkName
-                        val targetName = if (rawTarget.startsWith("/")) rawTarget.removePrefix("/")
-                            else (name.substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" } + rawTarget)
-                        val normalized = java.nio.file.Paths.get(targetName).normalize().toString()
+                        val joined = if (rawTarget.startsWith("/")) rawTarget.removePrefix("/")
+                            else name.substringBeforeLast('/', "").let { parent -> if (parent.isEmpty()) rawTarget else "$parent/$rawTarget" }
+                        val normalized = Paths.get(joined).normalize().toString()
                         if (normalized == ".." || normalized.startsWith("../") || normalized.startsWith("/"))
                             error("Link simbólico escapa do rootfs: $name")
                         links[name] = normalized
@@ -181,11 +174,19 @@ class RootfsInstaller(private val context: Context) {
                     if (entry.isDirectory) {
                         Files.createDirectories(output)
                     } else {
+                        if (entry.size < 0 || expanded + entry.size > MAX_EXPANDED_BYTES) error("Rootfs excede o limite de extração.")
                         expanded += entry.size
-                        if (entry.size < 0 || expanded > MAX_EXPANDED_BYTES) error("Rootfs excede o limite de extração.")
                         Files.createDirectories(output.parent)
                         FileOutputStream(output.toFile()).use { out ->
-                            tar.copyToBounded(out, entry.size)
+                            var copied = 0L
+                            val buffer = ByteArray(64 * 1024)
+                            while (copied < entry.size) {
+                                val count = tar.read(buffer, 0, minOf(buffer.size.toLong(), entry.size - copied).toInt())
+                                if (count < 0) error("Arquivo TAR truncado: $name")
+                                out.write(buffer, 0, count)
+                                copied += count
+                            }
+                            out.fd.sync()
                         }
                         output.toFile().setExecutable((entry.mode and 73) != 0, false)
                     }
@@ -193,31 +194,16 @@ class RootfsInstaller(private val context: Context) {
             }
         }
 
-        // Create links only after regular content, so archive links cannot redirect file writes.
         for (link in pending) {
             val parentVirtual = link.path.substringBeforeLast('/', "")
-            val linkName = link.path.substringAfterLast('/')
-            val resolvedParent = if (parentVirtual.isEmpty()) "" else resolveVirtual(parentVirtual)
-            val physicalLink = root.resolve(if (resolvedParent.isEmpty()) linkName else "$resolvedParent/$linkName").normalize()
-            val parent = physicalLink.parent ?: error("Link sem diretório pai.")
-            Files.createDirectories(parent)
-            val physicalTarget = root.resolve(resolveVirtual(link.target)).normalize()
-            if (!physicalTarget.startsWith(root)) error("Destino de link escapa do rootfs.")
-            if (!Files.exists(physicalLink)) {
-                Files.createSymbolicLink(physicalLink, parent.relativize(physicalTarget))
-            }
+            val leaf = link.path.substringAfterLast('/')
+            val parentResolved = if (parentVirtual.isEmpty()) "" else resolveVirtual(parentVirtual)
+            val physicalLink = root.resolve(if (parentResolved.isEmpty()) leaf else "$parentResolved/$leaf").normalize()
+            if (!physicalLink.startsWith(root)) error("Link escapa do rootfs: ${link.path}")
+            Files.createDirectories(physicalLink.parent)
+            val target = root.resolve(resolveVirtual(link.target)).normalize()
+            if (!target.startsWith(root)) error("Destino de link escapa do rootfs: ${link.path}")
+            if (!Files.exists(physicalLink)) Files.createSymbolicLink(physicalLink, physicalLink.parent.relativize(target))
         }
-    }
-
-    private fun TarArchiveInputStream.copyToBounded(output: FileOutputStream, expected: Long) {
-        var copied = 0L
-        val buffer = ByteArray(32768)
-        while (copied < expected) {
-            val count = read(buffer, 0, minOf(buffer.size.toLong(), expected - copied).toInt())
-            if (count < 0) error("Arquivo TAR truncado.")
-            output.write(buffer, 0, count)
-            copied += count
-        }
-        output.fd.sync()
     }
 }
