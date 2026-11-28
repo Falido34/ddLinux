@@ -167,6 +167,18 @@ private fun RuntimeScreen(modifier: Modifier = Modifier) {
             }, modifier = Modifier.fillMaxWidth()) { Text(if (installing) "Instalando Alpine Linux…" else "Instalar Alpine Linux ARM64") }
         }
         installStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        if (report.state == dev.ddlinux.app.runtime.RuntimeState.READY) {
+            Button(enabled = !probing, onClick = {
+                scope.launch {
+                    probing = true
+                    probe = null
+                    try { probe = runtime.testLinuxShell() }
+                    finally { probing = false }
+                }
+            }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (probing) "Testando shell Linux..." else "Testar shell Linux")
+            }
+        }
         if (installing) LinearProgressIndicator(Modifier.fillMaxWidth())
         Button(enabled = !probing && report.enginePath != null, onClick = {
             scope.launch {
@@ -186,7 +198,7 @@ private fun RuntimeScreen(modifier: Modifier = Modifier) {
                         color = if (result.success) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
                     Text(result.output)
                     result.exitCode?.let { Text("Código de saída: $it", style = MaterialTheme.typography.labelSmall) }
-                    Text("Este teste valida apenas a inicialização do executável; ainda não comprova ptrace nem execução de comandos dentro do Linux.", style = MaterialTheme.typography.bodySmall)
+                    Text("O teste do shell executa comandos dentro do rootfs pelo PRoot. Sucesso confirma o caminho básico de execução, mas não valida ainda interface gráfica, áudio ou GPU.", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
