@@ -71,6 +71,29 @@ jobs:
             done < <(readelf -d "app/src/main/jniLibs/arm64-v8a/$lib" | sed -n 's/.*Shared library: \[\(.*\)\].*/\1/p')
           done
           echo "Imported pinned DroidDeck 0.7.11 Wayland/Turnip runtime."
+      - name: Bundle pinned DroidDeck Linux session integration
+        shell: bash
+        run: |
+          set -euo pipefail
+          UPSTREAM_SHA="1d4eb2446e78847ce6ce63d0d65ad66c557417cb"
+          UPSTREAM="$RUNNER_TEMP/DroidDeck"
+          git clone --filter=blob:none https://github.com/Droid-Deck/DroidDeck.git "$UPSTREAM"
+          git -C "$UPSTREAM" checkout --detach "$UPSTREAM_SHA"
+          mkdir -p app/src/main/assets/droiddeck-runtime/bin app/src/main/assets/droiddeck-runtime/desktop
+          cp -a "$UPSTREAM/tools/linuxfs/overlay/usr/local/bin/." app/src/main/assets/droiddeck-runtime/bin/
+          for file in "$UPSTREAM"/tools/linuxfs/desktop/droiddeck-* "$UPSTREAM"/tools/linuxfs/desktop/kwin_wayland_wrapper; do
+            [ -f "$file" ] || continue
+            cp -a "$file" app/src/main/assets/droiddeck-runtime/desktop/
+          done
+          for command in droiddeck-desktop droiddeck-desktop-gpu droiddeck-gpu droiddeck-desktop-games droiddeck-desktop-programs droiddeck-desktop-window-rules droiddeck-pipewire droiddeck-open droiddeck-pad-defaults droiddeck-library-perms droiddeck-diversion-stub; do
+            if [ ! -s "app/src/main/assets/droiddeck-runtime/bin/$command" ] && [ ! -s "app/src/main/assets/droiddeck-runtime/desktop/$command" ]; then
+              echo "::error::Missing required DroidDeck runtime command: $command"
+              exit 1
+            fi
+          done
+          echo "Bundled DroidDeck runtime integration from $UPSTREAM_SHA"
+          du -sh app/src/main/assets/droiddeck-runtime
+
       - name: Build native PRoot engine (ARM64)
         run: |
           export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/28.2.13676358"
