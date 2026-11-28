@@ -173,7 +173,7 @@ private fun RuntimeScreen(modifier: Modifier = Modifier) {
         dev.ddlinux.app.runtime.RuntimeState.ROOTFS_INCOMPLETE -> "Distribuição incompleta"
         dev.ddlinux.app.runtime.RuntimeState.READY -> "Arquivos encontrados"
     }
-    Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Runtime Linux", style = MaterialTheme.typography.headlineMedium)
         Text("Diagnóstico do runtime Arch Linux ARM64 baseado no DroidDeck.")
         Card {
