@@ -256,7 +256,7 @@ private fun RuntimeScreen(modifier: Modifier = Modifier) {
                     }
                     desktopStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                     if (desktopInstalling) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text("A instalação do desktop é uma etapa separada. A abertura do ambiente gráfico no visor Android ainda será integrada na próxima etapa.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    Text("Depois de instalar, abra a aba Desktop para iniciar o KDE no visor Android pelo compositor Wayland do DroidDeck.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                 }
             }
             OutlinedButton(enabled = !probing, onClick = {
