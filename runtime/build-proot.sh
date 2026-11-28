@@ -44,7 +44,19 @@ if [ ! -d "$PROOT/.git" ]; then
 fi
 git -C "$PROOT" fetch --quiet origin "$PROOT_COMMIT"
 git -C "$PROOT" checkout --quiet --detach "$PROOT_COMMIT"
-git -C "$PROOT" apply "$ROOT/runtime/patches/proot-android.patch"
+# Android/Bionic uses strcmp and memset in this source file; ensure string.h
+# is present without relying on a fragile unified-diff hunk.
+python3 - "$PROOT/src/extension/ashmem_memfd/ashmem_memfd.c" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+if "#include <string.h>" not in s:
+    marker = "#include <stdlib.h>\\n"
+    if marker not in s:
+        raise SystemExit("Cannot locate stdlib include in ashmem_memfd.c")
+    s = s.replace(marker, marker + "#include <string.h>\\n", 1)
+    p.write_text(s)
+PY
 
 make -C "$PROOT/src" \
   CC="$CC" CROSS_COMPILE="$TOOLCHAIN/llvm-" \
