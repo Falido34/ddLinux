@@ -3,6 +3,9 @@ package dev.ddlinux.app.runtime
 import android.content.Context
 import android.os.Build
 import java.io.File
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 enum class RuntimeState {
     UNSUPPORTED_ABI,
@@ -25,9 +28,15 @@ data class RuntimeReport(
     val canStart: Boolean get() = state == RuntimeState.READY
 }
 
+data class RuntimeProbeResult(
+    val success: Boolean,
+    val output: String,
+    val exitCode: Int?
+)
+
 /**
- * Read-only runtime inspection. It never downloads or executes guest code.
- * The native engine and root filesystem are provisioned in separate, verified steps.
+ * Inspects the private runtime and provides an explicit, bounded executable smoke test.
+ * The probe only asks PRoot for its version; it does not execute guest or downloaded code.
  */
 class LinuxRuntime(private val context: Context) {
     fun inspect(): RuntimeReport {
@@ -69,6 +78,37 @@ class LinuxRuntime(private val context: Context) {
         }
         return report(RuntimeState.READY, architecture, engine, rootfs,
             "Arquivos mínimos encontrados. A execução real ainda precisa ser validada.")
+    }
+
+    suspend fun testEngine(): RuntimeProbeResult = withContext(Dispatchers.IO) {
+        val nativeDir = File(context.applicationInfo.nativeLibraryDir)
+        val engine = File(nativeDir, "libproot.so")
+        val loader = File(nativeDir, "libproot-loader.so")
+        if (!engine.isFile || !engine.canExecute()) {
+            return@withContext RuntimeProbeResult(false, "Executável PRoot ausente ou sem permissão.", null)
+        }
+        if (!loader.isFile || !loader.canExecute()) {
+            return@withContext RuntimeProbeResult(false, "Loader PRoot ausente ou sem permissão.", null)
+        }
+
+        try {
+            val process = ProcessBuilder(engine.absolutePath, "--version")
+                .redirectErrorStream(true)
+            process.environment()["PROOT_LOADER"] = loader.absolutePath
+            val loader32 = File(nativeDir, "libproot-loader32.so")
+            if (loader32.isFile) process.environment()["PROOT_LOADER_32"] = loader32.absolutePath
+
+            val child = process.start()
+            if (!child.waitFor(8, TimeUnit.SECONDS)) {
+                child.destroyForcibly()
+                return@withContext RuntimeProbeResult(false, "Tempo limite excedido ao iniciar o PRoot (8 s).", null)
+            }
+            val output = child.inputStream.bufferedReader().use { it.readText() }.trim()
+            val exit = child.exitValue()
+            RuntimeProbeResult(exit == 0, output.ifBlank { "PRoot terminou sem apresentar saída." }, exit)
+        } catch (error: Exception) {
+            RuntimeProbeResult(false, "${error.javaClass.simpleName}: ${error.message ?: "falha ao iniciar o processo"}", null)
+        }
     }
 
     private fun report(
