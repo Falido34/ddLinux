@@ -7,6 +7,7 @@ import java.io.File
 enum class RuntimeState {
     UNSUPPORTED_ABI,
     ENGINE_MISSING,
+    LOADER_MISSING,
     ENGINE_NOT_EXECUTABLE,
     ROOTFS_MISSING,
     ROOTFS_INCOMPLETE,
@@ -42,6 +43,15 @@ class LinuxRuntime(private val context: Context) {
         if (!engine.isFile) {
             return report(RuntimeState.ENGINE_MISSING, architecture, engine, rootfs,
                 "O motor PRoot ARM64 ainda não foi integrado ao APK.")
+        }
+        val loader = File(context.applicationInfo.nativeLibraryDir, "libproot-loader.so")
+        if (!loader.isFile) {
+            return report(RuntimeState.LOADER_MISSING, architecture, engine, rootfs,
+                "O loader ELF do PRoot não foi empacotado no APK.")
+        }
+        if (!loader.canExecute()) {
+            return report(RuntimeState.ENGINE_NOT_EXECUTABLE, architecture, engine, rootfs,
+                "O loader ELF existe, mas o Android não permite executá-lo.")
         }
         if (!engine.canExecute()) {
             return report(RuntimeState.ENGINE_NOT_EXECUTABLE, architecture, engine, rootfs,
