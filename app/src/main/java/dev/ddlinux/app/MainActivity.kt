@@ -235,8 +235,6 @@ private fun RuntimeScreen(modifier: Modifier = Modifier) {
                     }
                 }
             }
-        }
-
             Button(enabled = !probing, onClick = {
                 scope.launch {
                     probing = true
