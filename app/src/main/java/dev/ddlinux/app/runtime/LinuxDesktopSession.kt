@@ -13,12 +13,23 @@ class LinuxDesktopSession(private val context: Context) {
         val engine = File(nativeDir, "libproot.so")
         val loader = File(nativeDir, "libproot-loader.so")
         val rootfs = File(context.filesDir, "linux/rootfs")
-        val desktop = File(rootfs, "usr/local/bin/droiddeck-desktop")
         if (!engine.canExecute() || !loader.canExecute()) {
             throw IllegalStateException("Motor PRoot/loader não está disponível")
         }
-        if (!desktop.isFile) {
-            throw IllegalStateException("Desktop KDE não instalado. Instale o pacote desktop antes de iniciar.")
+        if (!rootfs.isDirectory) {
+            throw IllegalStateException("Rootfs Linux não encontrado. Instale o runtime antes de iniciar o desktop.")
+        }
+        // Repair the DroidDeck session layer on every launch. The KDE package
+        // and this runtime integration are separate deliverables.
+        try {
+            val installed = DroidDeckIntegrationInstaller.install(context, rootfs)
+            RuntimeLog.write(context, "INFO", "Integração DroidDeck verificada/reparada: ${installed.size} arquivos.")
+        } catch (error: Exception) {
+            RuntimeLog.write(context, "ERROR", "Não foi possível instalar a camada de integração DroidDeck.", error)
+            throw IllegalStateException("Integração DroidDeck incompleta: ${error.message}", error)
+        }
+        if (!DroidDeckIntegrationInstaller.isInstalled(rootfs)) {
+            throw IllegalStateException("Ferramentas de sessão DroidDeck ausentes. Execute novamente a instalação do desktop.")
         }
         if (!runtimeDirectory.isDirectory && !runtimeDirectory.mkdirs()) {
             throw IllegalStateException("Não foi possível preparar o socket Wayland")
