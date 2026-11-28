@@ -18,20 +18,26 @@ class RootfsInstallWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
+        RuntimeLog.write(applicationContext, "INFO", "Worker de instalação iniciado. attempt=$runAttemptCount")
         return try {
             setForeground(foregroundInfo("Preparando instalação do Linux…"))
             val result = RootfsInstaller(applicationContext).install { stage ->
+                RuntimeLog.write(applicationContext, "INFO", stage)
                 setProgress(workDataOf(KEY_STAGE to stage))
                 setForeground(foregroundInfo(stage))
             }
             if (result.success) {
+                RuntimeLog.write(applicationContext, "INFO", result.message)
                 Result.success(workDataOf(KEY_RESULT to result.message))
             } else {
+                RuntimeLog.write(applicationContext, "ERROR", result.message)
                 Result.failure(workDataOf(KEY_RESULT to result.message))
             }
         } catch (cancelled: CancellationException) {
+            RuntimeLog.write(applicationContext, "WARN", "Instalação cancelada.", cancelled)
             throw cancelled
         } catch (error: Exception) {
+            RuntimeLog.write(applicationContext, "FATAL", "Falha não tratada no worker.", error)
             Result.failure(workDataOf(
                 KEY_RESULT to "${error.javaClass.simpleName}: ${error.message ?: "Falha inesperada."}"
             ))
