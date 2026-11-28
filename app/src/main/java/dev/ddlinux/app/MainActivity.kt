@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import dev.ddlinux.app.runtime.LinuxRuntime
 import dev.ddlinux.app.runtime.RuntimeProbeResult
+import dev.ddlinux.app.runtime.RootfsInstaller
 import dev.ddlinux.app.data.FlathubCatalog
 import dev.ddlinux.app.data.LinuxApp
 import kotlinx.coroutines.launch
@@ -123,7 +124,10 @@ private fun StoreScreen(modifier: Modifier = Modifier) {
 private fun RuntimeScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val runtime = remember(context) { LinuxRuntime(context) }
-    val report = remember(context) { runtime.inspect() }
+    var report by remember(context) { mutableStateOf(runtime.inspect()) }
+    val installer = remember(context) { RootfsInstaller(context) }
+    var installing by remember { mutableStateOf(false) }
+    var installStatus by remember { mutableStateOf<String?>(null) }
     var probe by remember { mutableStateOf<RuntimeProbeResult?>(null) }
     var probing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -148,6 +152,22 @@ private fun RuntimeScreen(modifier: Modifier = Modifier) {
                 Text("Rootfs: ${report.rootfsPath}", style = MaterialTheme.typography.bodySmall)
             }
         }
+        if (report.state == dev.ddlinux.app.runtime.RuntimeState.ROOTFS_MISSING || report.state == dev.ddlinux.app.runtime.RuntimeState.ROOTFS_INCOMPLETE) {
+            Button(enabled = !installing, onClick = {
+                scope.launch {
+                    installing = true
+                    installStatus = "Preparando instalação…"
+                    try {
+                        val result = installer.install { stage -> installStatus = stage }
+                        installStatus = result.message
+                        report = runtime.inspect()
+                        probe = null
+                    } finally { installing = false }
+                }
+            }, modifier = Modifier.fillMaxWidth()) { Text(if (installing) "Instalando Alpine Linux…" else "Instalar Alpine Linux ARM64") }
+        }
+        installStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        if (installing) LinearProgressIndicator(Modifier.fillMaxWidth())
         Button(enabled = !probing && report.enginePath != null, onClick = {
             scope.launch {
                 probing = true
@@ -171,7 +191,7 @@ private fun RuntimeScreen(modifier: Modifier = Modifier) {
             }
         }
         Text("O ddLinux está preparando um runtime próprio. Ele não acessa os arquivos privados do DroidDeck.", style = MaterialTheme.typography.bodyMedium)
-        Text("A execução só será habilitada depois da integração do motor nativo, instalação verificada do Linux e testes de compatibilidade.", style = MaterialTheme.typography.bodyMedium)
+        Text("Distribuição: Alpine Linux ARM64. A instalação é feita no armazenamento privado do ddLinux, com verificação SHA-256 antes da extração.", style = MaterialTheme.typography.bodyMedium)
     }
 }
 
