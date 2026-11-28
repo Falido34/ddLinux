@@ -169,6 +169,7 @@ class RootfsInstaller(private val context: Context) {
         var entries = 0
         var lastReportedBytes = 0L
         var lastReportedEntries = 0
+        onProgress("Iniciando leitura e extração do arquivo TAR compactado…")
 
         fun safeName(raw: String): String {
             val cleaned = raw.removePrefix("./").trimEnd('/')
@@ -236,12 +237,18 @@ class RootfsInstaller(private val context: Context) {
                         Files.createDirectories(output.parent)
                         FileOutputStream(output.toFile()).use { out ->
                             var copied = 0L
+                            var lastFileReport = 0L
                             val buffer = ByteArray(64 * 1024)
                             while (copied < entry.size) {
+                                kotlinx.coroutines.currentCoroutineContext().ensureActive()
                                 val count = tar.read(buffer, 0, minOf(buffer.size.toLong(), entry.size - copied).toInt())
                                 if (count < 0) error("Arquivo TAR truncado: $name")
                                 out.write(buffer, 0, count)
                                 copied += count
+                                if (copied - lastFileReport >= 64L * 1024 * 1024) {
+                                    onProgress("Extraindo Linux: $entries arquivos/entradas, ${(expanded - entry.size + copied) / (1024 * 1024)} MiB escritos; arquivo atual: ${name.take(100)}")
+                                    lastFileReport = copied
+                                }
                             }
                         }
                         output.toFile().setExecutable((entry.mode and 73) != 0, false)
