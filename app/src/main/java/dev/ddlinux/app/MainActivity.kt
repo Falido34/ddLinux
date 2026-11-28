@@ -19,6 +19,7 @@ import dev.ddlinux.app.runtime.RuntimeProbeResult
 import dev.ddlinux.app.runtime.RootfsInstaller
 import dev.ddlinux.app.data.FlathubCatalog
 import dev.ddlinux.app.data.LinuxApp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -162,6 +163,10 @@ private fun RuntimeScreen(modifier: Modifier = Modifier) {
                         installStatus = result.message
                         report = runtime.inspect()
                         probe = null
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        installStatus = "Falha na instalação: ${error.javaClass.simpleName}: ${error.message ?: "erro inesperado"}"
                     } finally { installing = false }
                 }
             }, modifier = Modifier.fillMaxWidth()) { Text(if (installing) "Instalando Linux do DroidDeck…" else "Instalar Linux do DroidDeck ARM64") }
