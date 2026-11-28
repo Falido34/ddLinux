@@ -2,6 +2,7 @@ package dev.ddlinux.app
 
 import android.graphics.PixelFormat
 import android.view.MotionEvent
+import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +39,7 @@ fun DesktopScreen(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf("Preparando tela gráfica…") }
     var busy by remember { mutableStateOf(false) }
+    var displaySurface by remember { mutableStateOf<Surface?>(null) }
 
     DisposableEffect(controller) {
         onDispose { controller.stop() }
@@ -58,6 +60,7 @@ fun DesktopScreen(modifier: Modifier = Modifier) {
                     holder.setFormat(PixelFormat.OPAQUE)
                     holder.addCallback(object : SurfaceHolder.Callback {
                         override fun surfaceCreated(holder: SurfaceHolder) {
+                            displaySurface = holder.surface
                             busy = true
                             status = "Iniciando compositor DroidDeck e sessão KDE…"
                             scope.launch {
@@ -78,6 +81,7 @@ fun DesktopScreen(modifier: Modifier = Modifier) {
 
                         override fun surfaceDestroyed(holder: SurfaceHolder) {
                             controller.stop()
+                            displaySurface = null
                             status = "Sessão gráfica pausada."
                         }
                     })
@@ -98,9 +102,15 @@ fun DesktopScreen(modifier: Modifier = Modifier) {
             }
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(enabled = !busy, onClick = {
-                status = "Para reiniciar, saia da aba Desktop e abra novamente."
-            }, modifier = Modifier.weight(1f)) { Text("Estado") }
+            Button(enabled = !busy && displaySurface != null, onClick = {
+                val surface = displaySurface
+                if (surface != null) scope.launch {
+                    busy = true
+                    try { status = withContext(Dispatchers.IO) { controller.start(surface) } }
+                    catch (t: Throwable) { status = "Falha ao retomar: ${t.message ?: t.javaClass.simpleName}" }
+                    finally { busy = false }
+                }
+            }, modifier = Modifier.weight(1f)) { Text("Iniciar / retomar") }
             OutlinedButton(onClick = {
                 controller.stop()
                 status = "Sessão Linux encerrada."
