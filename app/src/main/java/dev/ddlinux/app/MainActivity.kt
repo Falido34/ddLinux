@@ -84,6 +84,7 @@ private fun HomeScreen(modifier: Modifier = Modifier) {
 
 @Composable
 private fun StoreScreen(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
     var query by remember { mutableStateOf("") }
     var apps by remember { mutableStateOf<List<LinuxApp>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
@@ -203,6 +204,7 @@ private fun RuntimeScreen(modifier: Modifier = Modifier) {
                     probing = true
                     probe = null
                     try { probe = runtime.testLinuxShell() }
+                    catch (e: Exception) { RuntimeLog.write(context, "ERROR", "Falha no teste do shell Linux.", e); probe = RuntimeProbeResult(false, e.message ?: e.javaClass.simpleName, null) }
                     finally { probing = false }
                 }
             }, modifier = Modifier.fillMaxWidth()) {
@@ -215,6 +217,7 @@ private fun RuntimeScreen(modifier: Modifier = Modifier) {
                 probing = true
                 probe = null
                 try { probe = runtime.testEngine() }
+                catch (e: Exception) { RuntimeLog.write(context, "ERROR", "Falha no teste do motor PRoot.", e); probe = RuntimeProbeResult(false, e.message ?: e.javaClass.simpleName, null) }
                 finally { probing = false }
             }
         }, modifier = Modifier.fillMaxWidth()) {
