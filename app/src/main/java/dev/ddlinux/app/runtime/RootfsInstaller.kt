@@ -154,7 +154,14 @@ class RootfsInstaller(private val context: Context) {
                     val entry = tar.nextTarEntry ?: break
                     entries++
                     if (entries > MAX_ENTRIES) error("O rootfs contém entradas demais.")
-                    val name = safeName(entry.name)
+                    // TAR archives commonly include a top-level "." or "./" directory entry.
+                    // It represents the extraction root itself and must not be treated as a file path.
+                    val rawName = entry.name.trim()
+                    if (rawName == "." || rawName == "./" || rawName == "") {
+                        if (!entry.isDirectory) error("Entrada raiz inválida no arquivo TAR.")
+                        continue
+                    }
+                    val name = safeName(rawName)
                     if (entry.isSymbolicLink) {
                         val rawTarget = entry.linkName
                         val targetName = if (rawTarget.startsWith("/")) rawTarget.removePrefix("/")
