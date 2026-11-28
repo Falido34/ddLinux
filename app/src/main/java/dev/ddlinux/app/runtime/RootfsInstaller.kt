@@ -84,10 +84,27 @@ class RootfsInstaller(private val context: Context) {
                 report(message)
             }
             RuntimeLog.write(context, "INFO", "Extração concluída; validando arquivos essenciais.")
+            // Match DroidDeck runtime paths and accept the /usr/local/bin layout used by component builds.
             val shell = File(staging, "usr/bin/env")
             val session = File(staging, "usr/local/bin/droiddeck-session")
-            val gamescope = File(staging, "usr/bin/gamescope").exists() || File(staging, "usr/games/gamescope").exists()
-            if (!shell.exists() || !session.isFile || !gamescope) error("O arquivo não corresponde ao runtime Linux ARM64 do DroidDeck ou está incompleto.")
+            val gamescopeCandidates = listOf(
+                File(staging, "usr/bin/gamescope"),
+                File(staging, "usr/games/gamescope"),
+                File(staging, "usr/local/bin/gamescope")
+            )
+            val gamescope = gamescopeCandidates.firstOrNull { it.isFile }
+            val missing = buildList {
+                if (!shell.isFile) add("usr/bin/env")
+                if (!session.isFile) add("usr/local/bin/droiddeck-session")
+                if (gamescope == null) add("gamescope (usr/bin, usr/games ou usr/local/bin)")
+            }
+            if (missing.isNotEmpty()) {
+                val details = "Validação do rootfs falhou; ausentes: " + missing.joinToString() +
+                    ". Presentes: env=" + shell.exists() + ", session=" + session.exists() +
+                    ", gamescope=" + gamescopeCandidates.joinToString { it.relativeTo(staging).path + ":" + it.exists() }
+                RuntimeLog.write(context, "ERROR", details)
+                error(details)
+            }
             File(staging, ".version").writeText(VERSION)
             val backup = File(linuxDir, "rootfs-old")
             if (backup.exists() && !backup.deleteRecursively()) error("Não foi possível remover o rootfs anterior.")
@@ -118,7 +135,8 @@ class RootfsInstaller(private val context: Context) {
         File(root, ".version").let { it.isFile && it.readText().trim() == VERSION } &&
             File(root, "usr/bin/env").isFile &&
             File(root, "usr/local/bin/droiddeck-session").isFile &&
-            (File(root, "usr/bin/gamescope").exists() || File(root, "usr/games/gamescope").exists())
+            listOf("usr/bin/gamescope", "usr/games/gamescope", "usr/local/bin/gamescope")
+                .any { File(root, it).isFile }
 
     private fun downloadFile(address: String, destination: File) {
         val connection = URL(address).openConnection() as HttpURLConnection
