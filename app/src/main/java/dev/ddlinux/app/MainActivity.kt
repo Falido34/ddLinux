@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import dev.ddlinux.app.runtime.LinuxRuntime
+import dev.ddlinux.app.runtime.RuntimeProbeResult
 import dev.ddlinux.app.data.FlathubCatalog
 import dev.ddlinux.app.data.LinuxApp
 import kotlinx.coroutines.launch
@@ -121,7 +122,11 @@ private fun StoreScreen(modifier: Modifier = Modifier) {
 @Composable
 private fun RuntimeScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val report = remember(context) { LinuxRuntime(context).inspect() }
+    val runtime = remember(context) { LinuxRuntime(context) }
+    val report = remember(context) { runtime.inspect() }
+    var probe by remember { mutableStateOf<RuntimeProbeResult?>(null) }
+    var probing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val status = when (report.state) {
         dev.ddlinux.app.runtime.RuntimeState.UNSUPPORTED_ABI -> "Arquitetura não suportada"
         dev.ddlinux.app.runtime.RuntimeState.ENGINE_MISSING -> "Motor não integrado"
@@ -141,6 +146,28 @@ private fun RuntimeScreen(modifier: Modifier = Modifier) {
                 Text("Arquitetura: ${report.architecture}")
                 Text("Motor: ${report.enginePath ?: "não encontrado"}", style = MaterialTheme.typography.bodySmall)
                 Text("Rootfs: ${report.rootfsPath}", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Button(enabled = !probing && report.enginePath != null, onClick = {
+            scope.launch {
+                probing = true
+                probe = null
+                try { probe = runtime.testEngine() }
+                finally { probing = false }
+            }
+        }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (probing) "Testando motor..." else "Testar motor PRoot")
+        }
+        if (probing) LinearProgressIndicator(Modifier.fillMaxWidth())
+        probe?.let { result ->
+            Card {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(if (result.success) "Executável iniciado" else "Falha no teste", style = MaterialTheme.typography.titleMedium,
+                        color = if (result.success) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                    Text(result.output)
+                    result.exitCode?.let { Text("Código de saída: $it", style = MaterialTheme.typography.labelSmall) }
+                    Text("Este teste valida apenas a inicialização do executável; ainda não comprova ptrace nem execução de comandos dentro do Linux.", style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
         Text("O ddLinux está preparando um runtime próprio. Ele não acessa os arquivos privados do DroidDeck.", style = MaterialTheme.typography.bodyMedium)
