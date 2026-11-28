@@ -111,6 +111,36 @@ class LinuxRuntime(private val context: Context) {
         }
     }
 
+    suspend fun testLinuxShell(): RuntimeProbeResult = withContext(Dispatchers.IO) {
+        val nativeDir = File(context.applicationInfo.nativeLibraryDir)
+        val engine = File(nativeDir, "libproot.so")
+        val loader = File(nativeDir, "libproot-loader.so")
+        val rootfs = File(context.filesDir, "linux/rootfs")
+        if (!engine.canExecute() || !loader.canExecute() || !File(rootfs, "bin/sh").exists()) {
+            return@withContext RuntimeProbeResult(false, "Motor, loader ou /bin/sh não está disponível.", null)
+        }
+        try {
+            val child = ProcessBuilder(
+                engine.absolutePath, "-r", rootfs.absolutePath, "-w", "/",
+                "/bin/sh", "-c", "echo DDLINUX_ROOTFS_OK; uname -m; id; cat /etc/alpine-release"
+            ).redirectErrorStream(true).apply {
+                environment()["PROOT_LOADER"] = loader.absolutePath
+                val loader32 = File(nativeDir, "libproot-loader32.so")
+                if (loader32.isFile) environment()["PROOT_LOADER_32"] = loader32.absolutePath
+            }.start()
+            if (!child.waitFor(20, TimeUnit.SECONDS)) {
+                child.destroyForcibly()
+                return@withContext RuntimeProbeResult(false, "Tempo limite excedido ao executar o shell Linux (20 s).", null)
+            }
+            val output = child.inputStream.bufferedReader().use { it.readText() }.trim()
+            val exit = child.exitValue()
+            RuntimeProbeResult(exit == 0 && output.contains("DDLINUX_ROOTFS_OK"),
+                output.ifBlank { "O shell Linux não retornou saída." }, exit)
+        } catch (error: Exception) {
+            RuntimeProbeResult(false, "${error.javaClass.simpleName}: ${error.message ?: "falha ao executar shell Linux"}", null)
+        }
+    }
+
     private fun report(
         state: RuntimeState,
         architecture: String,
