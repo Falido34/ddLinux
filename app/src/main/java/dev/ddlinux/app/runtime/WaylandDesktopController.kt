@@ -17,8 +17,10 @@ class WaylandDesktopController(private val context: Context) {
     private val desktopSession = LinuxDesktopSession(context)
     private val runtimeDirectory = File(context.filesDir, "wayland-runtime")
     @Volatile private var process: Process? = null
+    private val firstFrameListener = Runnable { RuntimeLog.write(context, "INFO", "Primeiro quadro Wayland apresentado na tela Android.") }
 
     suspend fun start(surface: Surface): String {
+        WaylandCompositor.setFirstFrameListener(firstFrameListener)
         if (process?.isAlive == true) {
             WaylandCompositor.nativeSetSurface(surface)
             return "Desktop KDE já está em execução."
@@ -59,6 +61,7 @@ class WaylandDesktopController(private val context: Context) {
         }
         if (!socket.exists()) {
             val fault = runCatching { WaylandCompositor.compositorFault() }.getOrDefault("")
+            RuntimeLog.write(context, "ERROR", "Socket Wayland não foi criado. ${fault}")
             throw IllegalStateException("O compositor não criou o socket Wayland. ${fault.ifBlank { "Verifique o log de diagnóstico." }}")
         }
 
@@ -84,6 +87,7 @@ class WaylandDesktopController(private val context: Context) {
             }
         }
         process = null
+        WaylandCompositor.clearFirstFrameListener(firstFrameListener)
         if (compositorStarted.get()) runCatching { WaylandCompositor.nativeSetSurface(null) }
     }
 }
