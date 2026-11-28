@@ -180,7 +180,7 @@ class RootfsInstaller(private val context: Context) {
     private data class PendingLink(val path: String, val target: String)
     private data class PendingHardLink(val path: String, val target: String)
 
-    private suspend fun extractSafely(archive: File, destination: File, onProgress: suspend (String) -> Unit) {
+    internal suspend fun extractSafely(archive: File, destination: File, onProgress: suspend (String) -> Unit) {
         val root = destination.toPath().toAbsolutePath().normalize()
         val links = linkedMapOf<String, String>()
         val pending = mutableListOf<PendingLink>()
