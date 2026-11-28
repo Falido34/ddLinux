@@ -15,14 +15,27 @@ O PRoot Android ARM64 deve ser compilado com API 23 ou superior e com `process_v
 
 A arquitetura de empacotamento para APK pode usar um executável PRoot preparado com o modo `USERLAND` e nomes terminados em `.so` dentro de `jniLibs/arm64-v8a`. O sufixo é uma exigência de empacotamento Android, não prova de que o arquivo seja uma biblioteca JNI. O launcher só será implementado depois de validar o formato ELF, o loader acompanhante e a execução real no Android.
 
-## Critérios antes de integrar
+## Build automatizado adicionado
 
-1. Fixar versão/tag e SHA-256 de todas as fontes baixadas.
-2. Construir para ARM64 com API 23+ no CI, sem baixar binários prontos de terceiros.
-3. Preservar `COPYING`, avisos de copyright e fontes correspondentes do PRoot e dependências.
-4. Inspecionar os artefatos com `readelf` e validar dependências ELF/loader.
-5. Executar smoke test em Android real: versão do PRoot, shell no rootfs e encerramento do processo.
-6. Só depois ativar instalação de rootfs e integração com o catálogo.
+O repositório agora contém `runtime/build-proot.sh`, que:
+
+- fixa o commit do PRoot Termux `7266fb3e8516535682f5a9c8f3a7e70f6506eddb`;
+- baixa talloc 2.4.3 e valida o SHA-256 antes de extrair;
+- compila PRoot e loaders ARM64 com Android NDK e API 28;
+- instala os executáveis em `app/src/main/jniLibs/arm64-v8a`;
+- inclui as licenças e a identificação das fontes em `app/src/main/assets/licenses`;
+- valida a arquitetura ELF e falha se talloc aparecer como dependência dinâmica.
+
+O workflow Android instala o NDK 28.2 e executa esse script antes do Gradle. O Gradle limita o APK à ABI ARM64 e habilita a extração legada de bibliotecas nativas para que o Android disponibilize os arquivos executáveis em `nativeLibraryDir`.
+
+## Critérios antes de habilitar o runtime
+
+1. A compilação nativa no CI deve terminar sem erros e produzir PRoot e loaders ARM64.
+2. Inspecionar os artefatos com `readelf` e validar dependências ELF/loader.
+3. Executar smoke test em Android real: versão do PRoot, shell no rootfs e encerramento do processo.
+4. Só depois ativar instalação de rootfs e integração com o catálogo.
+
+A compilação no GitHub Actions comprova apenas a geração dos artefatos; não comprova que ptrace, seccomp e o loader funcionem no aparelho.
 
 ## Referências
 
