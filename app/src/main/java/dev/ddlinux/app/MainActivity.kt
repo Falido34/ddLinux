@@ -125,6 +125,7 @@ private fun RuntimeScreen(modifier: Modifier = Modifier) {
     val status = when (report.state) {
         dev.ddlinux.app.runtime.RuntimeState.UNSUPPORTED_ABI -> "Arquitetura não suportada"
         dev.ddlinux.app.runtime.RuntimeState.ENGINE_MISSING -> "Motor não integrado"
+        dev.ddlinux.app.runtime.RuntimeState.LOADER_MISSING -> "Loader ELF não integrado"
         dev.ddlinux.app.runtime.RuntimeState.ENGINE_NOT_EXECUTABLE -> "Motor sem permissão de execução"
         dev.ddlinux.app.runtime.RuntimeState.ROOTFS_MISSING -> "Distribuição não instalada"
         dev.ddlinux.app.runtime.RuntimeState.ROOTFS_INCOMPLETE -> "Distribuição incompleta"
