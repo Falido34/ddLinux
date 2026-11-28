@@ -11,6 +11,7 @@ import java.net.URL
 import java.nio.file.Files
 import java.nio.file.Paths
 import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
@@ -29,7 +30,8 @@ class RootfsInstaller(private val context: Context) {
         private const val MAX_ENTRIES = 400_000
     }
 
-    suspend fun install(onProgress: (String) -> Unit = {}): RootfsInstallResult = withContext(Dispatchers.IO) {
+    suspend fun install(onProgress: suspend (String) -> Unit = {}): RootfsInstallResult = withContext(Dispatchers.IO) {
+        suspend fun report(message: String) = withContext(Dispatchers.Main) { onProgress(message) }
         val linuxDir = File(context.filesDir, "linux")
         val archive = File(context.cacheDir, "droiddeck-linuxfs-r9.tar.zst")
         val staging = File(linuxDir, "rootfs-staging")
@@ -38,13 +40,13 @@ class RootfsInstaller(private val context: Context) {
             if (!linuxDir.exists() && !linuxDir.mkdirs()) error("Não foi possível criar o diretório Linux.")
             val free = StatFs(context.filesDir.absolutePath).availableBytes
             if (free < 5L * 1024 * 1024 * 1024) error("Espaço insuficiente: o runtime DroidDeck precisa de pelo menos 5 GB livres para instalação.")
-            onProgress("Baixando runtime ARM64 oficial do DroidDeck (até 1,2 GB)…")
+            report("Baixando runtime ARM64 oficial do DroidDeck (até 1,2 GB)…")
             downloadFile(ARCHIVE_URL, archive)
             if (archive.length() !in 1..MAX_ARCHIVE_BYTES) error("Tamanho do arquivo compactado fora do limite permitido.")
-            onProgress("Verificando SHA-256 do runtime DroidDeck…")
+            report("Verificando SHA-256 do runtime DroidDeck…")
             val actual = sha256(archive)
             if (!actual.equals(SHA256, ignoreCase = true)) error("SHA-256 divergente. O arquivo foi rejeitado.")
-            onProgress("Extraindo Arch Linux ARM do DroidDeck com validação de caminhos…")
+            report("Extraindo Arch Linux ARM do DroidDeck com validação de caminhos…")
             if (staging.exists() && !staging.deleteRecursively()) error("Não foi possível limpar a extração anterior.")
             if (!staging.mkdirs()) error("Não foi possível preparar a extração.")
             extractSafely(archive, staging)
@@ -62,12 +64,16 @@ class RootfsInstaller(private val context: Context) {
             }
             backup.deleteRecursively()
             archive.delete()
-            onProgress("Runtime Linux do DroidDeck instalado.")
+            report("Runtime Linux do DroidDeck instalado.")
             RootfsInstallResult(true, "Runtime Arch Linux ARM64 do DroidDeck ($VERSION) instalado e verificado.")
+        } catch (cancelled: CancellationException) {
+            staging.deleteRecursively()
+            archive.delete()
+            throw cancelled
         } catch (e: Exception) {
             staging.deleteRecursively()
             archive.delete()
-            RootfsInstallResult(false, e.message ?: "Falha desconhecida ao instalar o runtime DroidDeck.")
+            RootfsInstallResult(false, "${e.javaClass.simpleName}: ${e.message ?: "Falha desconhecida ao instalar o runtime DroidDeck."}")
         }
     }
 
