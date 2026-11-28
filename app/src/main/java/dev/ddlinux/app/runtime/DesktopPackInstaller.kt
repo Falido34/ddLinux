@@ -15,6 +15,7 @@ import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -78,7 +79,7 @@ class DesktopPackInstaller(private val context: Context) {
             onProgress("Extraindo KDE Plasma em área temporária segura…")
             RootfsInstaller(context).extractSafely(archive, staging) { onProgress(it) }
             onProgress("Integrando os arquivos do KDE ao rootfs existente…")
-            mergeTree(staging.toPath(), root.toPath())
+            mergeTree(staging.toPath(), root.toPath(), currentCoroutineContext()[Job])
             if (!File(root, "usr/bin/kwin_wayland").isFile ||
                 !File(root, "usr/bin/startplasma-wayland").isFile)
                 error("Os executáveis essenciais do KDE não foram encontrados após a extração.")
@@ -146,7 +147,7 @@ class DesktopPackInstaller(private val context: Context) {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun mergeTree(source: Path, destination: Path) {
+    private fun mergeTree(source: Path, destination: Path, job: Job?) {
         val root = destination.toAbsolutePath().normalize()
         fun ensureParents(path: Path) {
             val normalized = path.toAbsolutePath().normalize()
@@ -162,12 +163,14 @@ class DesktopPackInstaller(private val context: Context) {
         }
         Files.walkFileTree(source, object : SimpleFileVisitor<Path>() {
             override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+                job?.ensureActive()
                 val relative = source.relativize(dir)
                 if (relative.toString().isNotEmpty()) ensureParents(root.resolve(relative))
                 return FileVisitResult.CONTINUE
             }
 
             override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                job?.ensureActive()
                 val relative = source.relativize(file)
                 val target = root.resolve(relative).normalize()
                 if (!target.startsWith(root)) error("Arquivo do KDE escapou do rootfs.")
