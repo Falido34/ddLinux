@@ -120,11 +120,28 @@ class LinuxRuntime(private val context: Context) {
             return@withContext RuntimeProbeResult(false, "Motor, loader ou /bin/sh não está disponível.", null)
         }
         try {
+            // PRoot needs a writable host-side temp directory for its
+            // filesystem probe/glue files. Keep it inside ddLinux private storage.
+            val prootTmp = File(context.filesDir, "linux/proot-tmp")
+            if (!prootTmp.exists() && !prootTmp.mkdirs()) {
+                return@withContext RuntimeProbeResult(false,
+                    "Não foi possível criar o diretório temporário privado do PRoot: ${prootTmp.absolutePath}", null)
+            }
+            val guestPath = "/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin"
             val child = ProcessBuilder(
                 engine.absolutePath, "-r", rootfs.absolutePath, "-w", "/",
-                "/bin/sh", "-c", "echo DDLINUX_ROOTFS_OK; uname -m; id; cat /etc/os-release"
+                "/bin/sh", "-c",
+                "export PATH='$guestPath'; " +
+                    "echo DDLINUX_ROOTFS_OK; " +
+                    "echo PATH=\\"\$PATH\\"; " +
+                    "for cmd in uname id cat; do command -v \\"\$cmd\\" || true; done; " +
+                    "uname -m; id; cat /etc/os-release"
             ).redirectErrorStream(true).apply {
                 environment()["PROOT_LOADER"] = loader.absolutePath
+                environment()["PROOT_TMP_DIR"] = prootTmp.absolutePath
+                environment()["TMPDIR"] = prootTmp.absolutePath
+                environment()["PATH"] = guestPath
+                environment()["HOME"] = "/root"
                 val loader32 = File(nativeDir, "libproot-loader32.so")
                 if (loader32.isFile) environment()["PROOT_LOADER_32"] = loader32.absolutePath
             }.start()
