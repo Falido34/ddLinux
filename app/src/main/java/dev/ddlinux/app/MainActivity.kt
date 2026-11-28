@@ -172,9 +172,9 @@ private fun RuntimeScreen(modifier: Modifier = Modifier) {
     }
     val desktopStatus = when (desktopWork?.state) {
         WorkInfo.State.ENQUEUED -> "Instalação do KDE na fila…"
-        WorkInfo.State.RUNNING -> desktopWork.progress.getString(DesktopPackInstallWorker.KEY_STAGE) ?: "Instalando KDE Plasma…"
+        WorkInfo.State.RUNNING -> desktopWork?.progress?.getString(DesktopPackInstallWorker.KEY_STAGE) ?: "Instalando KDE Plasma…"
         WorkInfo.State.SUCCEEDED, WorkInfo.State.FAILED, WorkInfo.State.CANCELLED ->
-            desktopWork.outputData.getString(DesktopPackInstallWorker.KEY_RESULT)
+            desktopWork?.outputData?.getString(DesktopPackInstallWorker.KEY_RESULT)
         else -> null
     }
     LaunchedEffect(desktopWork?.id, desktopWork?.state) {
