@@ -64,7 +64,7 @@ class WaylandDesktopController(private val context: Context) {
 
         val started = desktopSession.start(runtimeDirectory)
         process = started
-        Log.i("ddLinuxDesktop", "KDE PRoot process started pid=${started.pid()}")
+        Log.i("ddLinuxDesktop", "KDE PRoot process started")
         return "Sessão KDE iniciada. Aguardando o primeiro quadro."
     }
 
