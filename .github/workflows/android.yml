@@ -41,7 +41,7 @@ jobs:
           curl --fail --location --retry 3 --output "$APK" "https://github.com/Droid-Deck/DroidDeck/releases/download/0.7.11/DroidDeck-0.7.11.apk"
           echo "bbcdc476bc51e2e3701b161db4a3eca50aa58a1c57697117d13aa74f73e3573b  $APK" | sha256sum --check
           mkdir -p app/src/main/jniLibs/arm64-v8a app/src/main/assets/graphics_driver
-          for lib in libdroiddeckwayland.so libwayland-server.so libc++_shared.so; do
+          for lib in libdroiddeckwayland.so libwayland-server.so libffi.so libltdl.so libc++_shared.so; do
             entry="lib/arm64-v8a/$lib"
             if ! unzip -Z1 "$APK" | grep -Fxq "$entry"; then
               echo "::error::DroidDeck release is missing $entry"
@@ -57,6 +57,19 @@ jobs:
           fi
           unzip -p "$APK" "$asset" > app/src/main/assets/graphics_driver/adrenotools-turnip-sdk36.tzst
           test -s app/src/main/assets/graphics_driver/adrenotools-turnip-sdk36.tzst
+          echo "Checking compositor native dependencies:"
+          for lib in libdroiddeckwayland.so libwayland-server.so; do
+            echo "---- $lib ----"
+            readelf -d "app/src/main/jniLibs/arm64-v8a/$lib" | grep NEEDED || true
+          done
+          for lib in libdroiddeckwayland.so libwayland-server.so; do
+            while read -r needed; do
+              case "$needed" in
+                libc.so|libm.so|libdl.so|liblog.so|libandroid.so|libnativewindow.so|libvulkan.so|libEGL.so|libGLESv2.so|libOpenSLES.so|libaaudio.so|libmediandk.so|libjnigraphics.so|libz.so|libc++_shared.so|libffi.so|libltdl.so) ;;
+                *) echo "::warning::Review native dependency $needed required by $lib" ;;
+              esac
+            done < <(readelf -d "app/src/main/jniLibs/arm64-v8a/$lib" | sed -n 's/.*Shared library: \[\(.*\)\].*/\1/p')
+          done
           echo "Imported pinned DroidDeck 0.7.11 Wayland/Turnip runtime."
       - name: Build native PRoot engine (ARM64)
         run: |
