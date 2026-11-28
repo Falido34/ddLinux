@@ -160,11 +160,13 @@ class RootfsInstaller(private val context: Context) {
     }
 
     private data class PendingLink(val path: String, val target: String)
+    private data class PendingHardLink(val path: String, val target: String)
 
     private suspend fun extractSafely(archive: File, destination: File, onProgress: suspend (String) -> Unit) {
         val root = destination.toPath().toAbsolutePath().normalize()
         val links = linkedMapOf<String, String>()
         val pending = mutableListOf<PendingLink>()
+        val pendingHardLinks = mutableListOf<PendingHardLink>()
         var expanded = 0L
         var entries = 0
         var lastReportedBytes = 0L
@@ -226,7 +228,13 @@ class RootfsInstaller(private val context: Context) {
                         pending += PendingLink(name, normalized)
                         continue
                     }
-                    if (entry.isLink || (!entry.isDirectory && !entry.isFile))
+                    if (entry.isLink) {
+                        // Arch Linux uses TAR hard links for some glibc/getconf entries.
+                        val targetName = safeName(entry.linkName)
+                        pendingHardLinks += PendingHardLink(name, targetName)
+                        continue
+                    }
+                    if (!entry.isDirectory && !entry.isFile)
                         error("Tipo de arquivo não permitido no rootfs: $name")
                     val resolved = resolveVirtual(name)
                     val output = root.resolve(resolved).normalize()
@@ -257,6 +265,42 @@ class RootfsInstaller(private val context: Context) {
                     }
                 }
             }
+        }
+
+        onProgress("Arquivos extraídos; processando ${pendingHardLinks.size} hard links…")
+        val unresolved = pendingHardLinks.toMutableList()
+        while (unresolved.isNotEmpty()) {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            var created = 0
+            val iterator = unresolved.iterator()
+            while (iterator.hasNext()) {
+                val link = iterator.next()
+                val linkPath = root.resolve(link.path).normalize()
+                val targetPath = root.resolve(link.target).normalize()
+                if (!linkPath.startsWith(root) || !targetPath.startsWith(root))
+                    error("Hard link escapa do rootfs: ${link.path}")
+                fun hasSymlinkComponent(path: java.nio.file.Path): Boolean {
+                    var current = root
+                    for (part in root.relativize(path)) {
+                        current = current.resolve(part)
+                        if (Files.isSymbolicLink(current)) return true
+                    }
+                    return false
+                }
+                if (hasSymlinkComponent(targetPath) || hasSymlinkComponent(linkPath))
+                    error("Hard link atravessa link simbólico: ${link.path}")
+                if (!Files.exists(targetPath, java.nio.file.LinkOption.NOFOLLOW_LINKS)) continue
+                if (!Files.isRegularFile(targetPath, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+                    error("Destino de hard link não é arquivo regular: ${link.target}")
+                Files.createDirectories(linkPath.parent)
+                if (Files.exists(linkPath, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+                    error("Destino de hard link já existe: ${link.path}")
+                Files.createLink(linkPath, targetPath)
+                iterator.remove()
+                created++
+            }
+            if (created == 0)
+                error("Hard link aponta para arquivo ausente ou inválido: ${unresolved.first().target}")
         }
 
         onProgress("Arquivos extraídos; processando ${pending.size} links simbólicos…")
