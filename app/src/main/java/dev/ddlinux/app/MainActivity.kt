@@ -13,6 +13,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import dev.ddlinux.app.runtime.LinuxRuntime
 import dev.ddlinux.app.data.FlathubCatalog
 import dev.ddlinux.app.data.LinuxApp
 import kotlinx.coroutines.launch
@@ -41,7 +43,7 @@ private fun DdLinuxApp() {
             0 -> HomeScreen(Modifier.padding(padding))
             1 -> StoreScreen(Modifier.padding(padding))
             2 -> PlaceholderScreen("Aplicativos instalados", "A integração com o runtime ainda não está disponível.", Modifier.padding(padding))
-            else -> PlaceholderScreen("Runtime Linux", "O ddLinux ainda não tem uma API pública autorizada para controlar o runtime do DroidDeck.", Modifier.padding(padding))
+            else -> RuntimeScreen(Modifier.padding(padding))
         }
     }
 }
@@ -113,6 +115,34 @@ private fun StoreScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun RuntimeScreen(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val report = remember(context) { LinuxRuntime(context).inspect() }
+    val status = when (report.state) {
+        dev.ddlinux.app.runtime.RuntimeState.UNSUPPORTED_ABI -> "Arquitetura não suportada"
+        dev.ddlinux.app.runtime.RuntimeState.ENGINE_MISSING -> "Motor não integrado"
+        dev.ddlinux.app.runtime.RuntimeState.ROOTFS_MISSING -> "Distribuição não instalada"
+        dev.ddlinux.app.runtime.RuntimeState.ROOTFS_INCOMPLETE -> "Distribuição incompleta"
+        dev.ddlinux.app.runtime.RuntimeState.READY -> "Arquivos encontrados"
+    }
+    Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("Runtime Linux", style = MaterialTheme.typography.headlineMedium)
+        Text("Diagnóstico local do ambiente Linux independente.")
+        Card {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(status, style = MaterialTheme.typography.titleLarge)
+                Text(report.detail)
+                Text("Arquitetura: ${report.architecture}")
+                Text("Motor: ${report.enginePath ?: "não encontrado"}", style = MaterialTheme.typography.bodySmall)
+                Text("Rootfs: ${report.rootfsPath}", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Text("O ddLinux está preparando um runtime próprio. Ele não acessa os arquivos privados do DroidDeck.", style = MaterialTheme.typography.bodyMedium)
+        Text("A execução só será habilitada depois da integração do motor nativo, instalação verificada do Linux e testes de compatibilidade.", style = MaterialTheme.typography.bodyMedium)
     }
 }
 
