@@ -51,7 +51,7 @@ import pathlib, sys
 p = pathlib.Path(sys.argv[1])
 s = p.read_text()
 if "#include <string.h>" not in s:
-    marker = "#include <stdlib.h>\\n"
+    marker = "#include <stdlib.h>\n"
     if marker not in s:
         raise SystemExit("Cannot locate stdlib include in ashmem_memfd.c")
     s = s.replace(marker, marker + "#include <string.h>\\n", 1)
