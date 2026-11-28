@@ -43,10 +43,11 @@ class RootfsInstaller(private val context: Context) {
         var fileLock: java.nio.channels.FileLock? = null
         try {
             if (!linuxDir.exists() && !linuxDir.mkdirs()) error("Não foi possível criar o diretório Linux.")
-            lockFile = RandomAccessFile(File(linuxDir, "install.lock"), "rw")
+            val installLockFile = RandomAccessFile(File(linuxDir, "install.lock"), "rw")
+            lockFile = installLockFile
             while (fileLock == null) {
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                try { fileLock = lockFile.channel.tryLock() } catch (_: OverlappingFileLockException) { }
+                try { fileLock = installLockFile.channel.tryLock() } catch (_: OverlappingFileLockException) { }
                 if (fileLock == null) kotlinx.coroutines.delay(500)
             }
             RuntimeLog.write(context, "INFO", "Bloqueio exclusivo de instalação adquirido.")
