@@ -43,8 +43,8 @@ private fun DdLinuxApp() {
     var tab by remember { mutableIntStateOf(0) }
     Scaffold(bottomBar = {
         NavigationBar {
-            val labels = listOf("Início", "Loja", "Instalados", "Ferramentas")
-            val icons = listOf(Icons.Default.Home, Icons.Default.Store, Icons.Default.Apps, Icons.Default.Build)
+            val labels = listOf("Início", "Loja", "Terminal", "Ferramentas")
+            val icons = listOf(Icons.Default.Home, Icons.Default.Store, Icons.Default.Terminal, Icons.Default.Build)
             labels.forEachIndexed { index, label ->
                 NavigationBarItem(selected = tab == index, onClick = { tab = index },
                     icon = { Icon(icons[index], contentDescription = null) }, label = { Text(label) })
@@ -54,7 +54,7 @@ private fun DdLinuxApp() {
         when (tab) {
             0 -> HomeScreen(Modifier.padding(padding))
             1 -> StoreScreen(Modifier.padding(padding))
-            2 -> PlaceholderScreen("Aplicativos instalados", "A integração com o runtime ainda não está disponível.", Modifier.padding(padding))
+            2 -> TerminalScreen(Modifier.padding(padding))
             else -> RuntimeScreen(Modifier.padding(padding))
         }
     }
