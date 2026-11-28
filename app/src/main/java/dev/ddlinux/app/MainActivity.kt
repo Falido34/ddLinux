@@ -20,6 +20,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import dev.ddlinux.app.runtime.LinuxRuntime
+import dev.ddlinux.app.runtime.LinuxSessionManager
+import dev.ddlinux.app.runtime.GraphicsDiagnostics
 import dev.ddlinux.app.runtime.RuntimeProbeResult
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -141,6 +143,8 @@ private fun RuntimeScreen(modifier: Modifier = Modifier) {
     var report by remember(context) { mutableStateOf(runtime.inspect()) }
     var probe by remember { mutableStateOf<RuntimeProbeResult?>(null) }
     var probing by remember { mutableStateOf(false) }
+    var graphicsDiagnostic by remember { mutableStateOf<String?>(null) }
+    val sessionManager = remember(context) { LinuxSessionManager(context) }
     val scope = rememberCoroutineScope()
     val workInfos by remember(context) {
         WorkManager.getInstance(context)
@@ -199,6 +203,40 @@ private fun RuntimeScreen(modifier: Modifier = Modifier) {
         }
         installStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         if (report.state == dev.ddlinux.app.runtime.RuntimeState.READY) {
+            OutlinedButton(enabled = !probing, onClick = {
+                scope.launch {
+                    probing = true
+                    graphicsDiagnostic = null
+                    try {
+                        val result = sessionManager.runCommand(GraphicsDiagnostics.COMMAND, 45)
+                        graphicsDiagnostic = result.output + if (result.success) "" else "\\n[exit code: ${result.exitCode ?: "indisponível"}]"
+                    } catch (e: Exception) {
+                        graphicsDiagnostic = "Falha no diagnóstico: ${e.message ?: e.javaClass.simpleName}"
+                    } finally {
+                        probing = false
+                    }
+                }
+            }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Memory, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (probing) "Analisando componentes…" else "Diagnosticar gráfico, áudio e GPU")
+            }
+            graphicsDiagnostic?.let { output ->
+                Card {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Inventário do ambiente Linux", style = MaterialTheme.typography.titleMedium)
+                        Text(output, style = MaterialTheme.typography.bodySmall)
+                        Text("Este teste apenas verifica comandos, bibliotecas e dispositivos visíveis dentro do rootfs. Ele não inicia ainda o desktop nem comprova aceleração gráfica Android.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        TextButton(onClick = { clipboard.setText(AnnotatedString(output)) }) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Copiar diagnóstico")
+                        }
+                    }
+                }
+            }
+        }
+
             Button(enabled = !probing, onClick = {
                 scope.launch {
                     probing = true
