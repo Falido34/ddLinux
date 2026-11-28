@@ -10,16 +10,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import dev.ddlinux.app.runtime.LinuxRuntime
 import dev.ddlinux.app.runtime.RuntimeProbeResult
-import dev.ddlinux.app.runtime.RootfsInstaller
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import dev.ddlinux.app.runtime.RootfsInstallWorker
 import dev.ddlinux.app.data.FlathubCatalog
 import dev.ddlinux.app.data.LinuxApp
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -126,12 +130,31 @@ private fun RuntimeScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val runtime = remember(context) { LinuxRuntime(context) }
     var report by remember(context) { mutableStateOf(runtime.inspect()) }
-    val installer = remember(context) { RootfsInstaller(context) }
-    var installing by remember { mutableStateOf(false) }
-    var installStatus by remember { mutableStateOf<String?>(null) }
     var probe by remember { mutableStateOf<RuntimeProbeResult?>(null) }
     var probing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val workInfos by remember(context) {
+        WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWorkLiveData(RootfsInstallWorker.UNIQUE_WORK_NAME)
+    }.observeAsState(initial = emptyList())
+    val work = workInfos.firstOrNull()
+    val installing = work?.state == WorkInfo.State.ENQUEUED ||
+        work?.state == WorkInfo.State.RUNNING || work?.state == WorkInfo.State.BLOCKED
+    val installStatus = when (work?.state) {
+        WorkInfo.State.ENQUEUED -> "Instalação na fila…"
+        WorkInfo.State.RUNNING -> work.progress.getString(RootfsInstallWorker.KEY_STAGE) ?: "Instalando runtime Linux…"
+        WorkInfo.State.SUCCEEDED, WorkInfo.State.FAILED, WorkInfo.State.CANCELLED ->
+            work.outputData.getString(RootfsInstallWorker.KEY_RESULT)
+        else -> null
+    }
+
+    LaunchedEffect(work?.id, work?.state) {
+        if (work?.state == WorkInfo.State.SUCCEEDED) {
+            report = runtime.inspect()
+            probe = null
+        }
+    }
+
     val status = when (report.state) {
         dev.ddlinux.app.runtime.RuntimeState.UNSUPPORTED_ABI -> "Arquitetura não suportada"
         dev.ddlinux.app.runtime.RuntimeState.ENGINE_MISSING -> "Motor não integrado"
@@ -155,21 +178,15 @@ private fun RuntimeScreen(modifier: Modifier = Modifier) {
         }
         if (report.state == dev.ddlinux.app.runtime.RuntimeState.ROOTFS_MISSING || report.state == dev.ddlinux.app.runtime.RuntimeState.ROOTFS_INCOMPLETE) {
             Button(enabled = !installing, onClick = {
-                scope.launch {
-                    installing = true
-                    installStatus = "Preparando instalação…"
-                    try {
-                        val result = installer.install { stage -> installStatus = stage }
-                        installStatus = result.message
-                        report = runtime.inspect()
-                        probe = null
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
-                        installStatus = "Falha na instalação: ${error.javaClass.simpleName}: ${error.message ?: "erro inesperado"}"
-                    } finally { installing = false }
-                }
-            }, modifier = Modifier.fillMaxWidth()) { Text(if (installing) "Instalando Linux do DroidDeck…" else "Instalar Linux do DroidDeck ARM64") }
+                val request = OneTimeWorkRequestBuilder<RootfsInstallWorker>().build()
+                WorkManager.getInstance(context).enqueueUniqueWork(
+                    RootfsInstallWorker.UNIQUE_WORK_NAME,
+                    ExistingWorkPolicy.KEEP,
+                    request
+                )
+            }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (installing) "Instalando Linux do DroidDeck…" else "Instalar Linux do DroidDeck ARM64")
+            }
         }
         installStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         if (report.state == dev.ddlinux.app.runtime.RuntimeState.READY) {
@@ -207,7 +224,7 @@ private fun RuntimeScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
-        Text("O ddLinux utiliza a imagem oficial do runtime DroidDeck, instalada no armazenamento privado do próprio ddLinux.", style = MaterialTheme.typography.bodyMedium)
+        Text("A instalação roda como tarefa persistente em primeiro plano, com notificação do Android, mesmo se você sair desta tela.", style = MaterialTheme.typography.bodyMedium)
         Text("Base: Arch Linux ARM64 do DroidDeck (DroidDeck-Components). A imagem é baixada da release oficial, validada por SHA-256 e instalada no armazenamento privado do ddLinux.", style = MaterialTheme.typography.bodyMedium)
     }
 }
