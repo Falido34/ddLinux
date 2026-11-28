@@ -65,7 +65,7 @@ PY
 
 make -C "$PROOT/src" \
   CC="$CC" CROSS_COMPILE="$TOOLCHAIN/llvm-" \
-  CPPFLAGS="-D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I$PROOT/src -I$TALLOC/include" LDFLAGS="-L$TALLOC/lib" \
+  CPPFLAGS="-D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I$PROOT/src -I$TALLOC/include" LDFLAGS="-L$TALLOC/lib -ltalloc -Wl,-z,noexecstack" \
   PROOT_UNBUNDLE_LOADER=. V=1 proot
 
 install -m 0755 "$PROOT/src/proot" "$OUT/libproot.so"
