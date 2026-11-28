@@ -17,6 +17,9 @@ Aplicativo Android independente para descobrir, instalar e executar aplicativos 
 ## Build
 Abra o projeto no Android Studio, aguarde a sincronização do Gradle e execute a configuração app.
 
+## Integração com runtime
+A loja consulta o catálogo público do Flathub e filtra builds ARM64. A instalação real ainda depende de uma API pública autorizada do runtime. Veja [RUNTIME_INTEGRATION.md](docs/RUNTIME_INTEGRATION.md).
+
 ## Segurança
 ddLinux não acessa diretórios privados de outros aplicativos nem executa comandos arbitrários em shells privados. A integração será feita somente por IPC/API pública documentada e autorizada.
 
