@@ -13,15 +13,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-
-private data class LinuxApp(val name: String, val description: String, val category: String)
-private val demoApps = listOf(
-    LinuxApp("GIMP", "Editor de imagens avançado", "Gráficos"),
-    LinuxApp("LibreOffice", "Pacote de produtividade", "Escritório"),
-    LinuxApp("VLC", "Reprodutor multimídia", "Multimídia"),
-    LinuxApp("Krita", "Pintura e ilustração digital", "Gráficos"),
-    LinuxApp("Audacity", "Editor de áudio", "Multimídia")
-)
+import dev.ddlinux.app.data.FlathubCatalog
+import dev.ddlinux.app.data.LinuxApp
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,17 +31,17 @@ private fun DdLinuxApp() {
         NavigationBar {
             val labels = listOf("Início", "Loja", "Instalados", "Ferramentas")
             val icons = listOf(Icons.Default.Home, Icons.Default.Store, Icons.Default.Apps, Icons.Default.Build)
-            labels.forEachIndexed { i, label ->
-                NavigationBarItem(selected = tab == i, onClick = { tab = i },
-                    icon = { Icon(icons[i], contentDescription = null) }, label = { Text(label) })
+            labels.forEachIndexed { index, label ->
+                NavigationBarItem(selected = tab == index, onClick = { tab = index },
+                    icon = { Icon(icons[index], contentDescription = null) }, label = { Text(label) })
             }
         }
     }) { padding ->
         when (tab) {
             0 -> HomeScreen(Modifier.padding(padding))
             1 -> StoreScreen(Modifier.padding(padding))
-            2 -> EmptyScreen("Aplicativos instalados", Modifier.padding(padding))
-            else -> EmptyScreen("Ferramentas do runtime", Modifier.padding(padding))
+            2 -> PlaceholderScreen("Aplicativos instalados", "A integração com o runtime ainda não está disponível.", Modifier.padding(padding))
+            else -> PlaceholderScreen("Runtime Linux", "O ddLinux ainda não tem uma API pública autorizada para controlar o runtime do DroidDeck.", Modifier.padding(padding))
         }
     }
 }
@@ -56,36 +50,65 @@ private fun DdLinuxApp() {
 private fun HomeScreen(modifier: Modifier = Modifier) {
     Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("ddLinux", style = MaterialTheme.typography.headlineLarge)
-        Text("Aplicativos Linux no Android", style = MaterialTheme.typography.titleMedium)
+        Text("Sua loja de aplicativos Linux para Android", style = MaterialTheme.typography.titleMedium)
+        Card {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Catálogo Flathub", style = MaterialTheme.typography.titleLarge)
+                Text("Pesquisa online com filtro de aplicativos ARM64 (aarch64).")
+                AssistChip(onClick = {}, label = { Text("Catálogo disponível") },
+                    leadingIcon = { Icon(Icons.Default.CloudDone, contentDescription = null) })
+            }
+        }
         Card {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Runtime Linux", style = MaterialTheme.typography.titleLarge)
-                Text("Aguardando conexão com um runtime compatível.")
-                AssistChip(onClick = {}, label = { Text("Não conectado") },
-                    leadingIcon = { Icon(Icons.Default.Warning, contentDescription = null) })
+                Text("A conexão para instalar e executar aplicativos ainda está em desenvolvimento.")
             }
         }
-        Text("Explore aplicativos Linux pela loja.", style = MaterialTheme.typography.bodyLarge)
     }
 }
 
 @Composable
 private fun StoreScreen(modifier: Modifier = Modifier) {
+    var query by remember { mutableStateOf("") }
+    var apps by remember { mutableStateOf<List<LinuxApp>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     Column(modifier.fillMaxSize().padding(16.dp)) {
-        Text("Loja Linux", style = MaterialTheme.typography.headlineMedium)
-        Text("Catálogo demonstrativo — instalações reais ainda não estão habilitadas.",
-            style = MaterialTheme.typography.bodySmall)
+        Text("Flathub ARM64", style = MaterialTheme.typography.headlineMedium)
+        Text("Resultados filtrados para aplicativos com build aarch64.", style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(12.dp))
+        OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
+            label = { Text("Buscar aplicativos") }, singleLine = true,
+            trailingIcon = {
+                IconButton(enabled = !loading && query.isNotBlank(), onClick = {
+                    scope.launch {
+                        loading = true; error = null
+                        try { apps = FlathubCatalog.search(query) }
+                        catch (e: Exception) { error = e.message ?: "Falha ao consultar Flathub" }
+                        finally { loading = false }
+                    }
+                }) { Icon(Icons.Default.Search, contentDescription = "Buscar") }
+            })
+        Spacer(Modifier.height(8.dp))
+        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 8.dp)) }
+        if (apps.isEmpty() && !loading && error == null) {
+            Text("Digite o nome de um aplicativo e toque na lupa para pesquisar.", modifier = Modifier.padding(top = 12.dp))
+        }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(demoApps) { app ->
+            items(apps, key = { it.id }) { app ->
                 Card {
-                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(app.name, style = MaterialTheme.typography.titleMedium)
-                            Text(app.description, style = MaterialTheme.typography.bodyMedium)
-                            Text(app.category, style = MaterialTheme.typography.labelSmall)
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(app.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                            if (app.verified) Icon(Icons.Default.Verified, contentDescription = "Publicador verificado", tint = MaterialTheme.colorScheme.primary)
                         }
-                        TextButton(onClick = {}, enabled = false) { Text("Em breve") }
+                        Text(app.summary, style = MaterialTheme.typography.bodyMedium)
+                        Text(app.developer ?: app.id, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("ARM64 • ${app.id}", style = MaterialTheme.typography.labelSmall)
+                        Text("Instalação indisponível até conectar um runtime compatível.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                     }
                 }
             }
@@ -94,13 +117,12 @@ private fun StoreScreen(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun EmptyScreen(title: String, modifier: Modifier = Modifier) {
+private fun PlaceholderScreen(title: String, message: String, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(Icons.Default.Terminal, contentDescription = null, modifier = Modifier.size(48.dp))
-            Spacer(Modifier.height(12.dp))
             Text(title, style = MaterialTheme.typography.headlineSmall)
-            Text("Disponível nas próximas etapas.")
+            Text(message)
         }
     }
 }
