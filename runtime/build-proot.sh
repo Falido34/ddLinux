@@ -49,7 +49,7 @@ git -C "$PROOT" apply "$ROOT/runtime/patches/proot-android.patch"
 make -C "$PROOT/src" \
   CC="$CC" CROSS_COMPILE="$TOOLCHAIN/llvm-" \
   CPPFLAGS="-I$TALLOC/include" LDFLAGS="-L$TALLOC/lib" \
-  PROOT_UNBUNDLE_LOADER=1 HAS_LOADER_32BIT=1 V=1 proot
+  PROOT_UNBUNDLE_LOADER=. V=1 proot
 
 install -m 0755 "$PROOT/src/proot" "$OUT/libproot.so"
 install -m 0755 "$PROOT/src/loader/loader" "$OUT/libproot-loader.so"
