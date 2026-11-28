@@ -15,6 +15,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import dev.ddlinux.app.runtime.LinuxRuntime
 import dev.ddlinux.app.runtime.RuntimeProbeResult
 import androidx.work.ExistingWorkPolicy
@@ -22,6 +26,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import dev.ddlinux.app.runtime.RootfsInstallWorker
+import dev.ddlinux.app.runtime.RuntimeLog
 import dev.ddlinux.app.data.FlathubCatalog
 import dev.ddlinux.app.data.LinuxApp
 import kotlinx.coroutines.launch
@@ -128,6 +133,9 @@ private fun StoreScreen(modifier: Modifier = Modifier) {
 @Composable
 private fun RuntimeScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    var showDiagnosticLog by remember { mutableStateOf(false) }
+    var diagnosticLog by remember { mutableStateOf("") }
     val runtime = remember(context) { LinuxRuntime(context) }
     var report by remember(context) { mutableStateOf(runtime.inspect()) }
     var probe by remember { mutableStateOf<RuntimeProbeResult?>(null) }
@@ -226,6 +234,39 @@ private fun RuntimeScreen(modifier: Modifier = Modifier) {
         }
         Text("A instalação roda como tarefa persistente em primeiro plano, com notificação do Android, mesmo se você sair desta tela.", style = MaterialTheme.typography.bodyMedium)
         Text("Base: Arch Linux ARM64 do DroidDeck (DroidDeck-Components). A imagem é baixada da release oficial, validada por SHA-256 e instalada no armazenamento privado do ddLinux.", style = MaterialTheme.typography.bodyMedium)
+        OutlinedButton(onClick = {
+            diagnosticLog = RuntimeLog.read(context)
+            showDiagnosticLog = true
+        }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Article, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Ver log de diagnóstico")
+        }
+    }
+    if (showDiagnosticLog) {
+        AlertDialog(
+            onDismissRequest = { showDiagnosticLog = false },
+            title = { Text("Log de diagnóstico") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Copie este conteúdo e envie aqui. O log inclui erros técnicos e informações do aparelho (modelo, Android e ABI).", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        diagnosticLog,
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    clipboard.setText(AnnotatedString(diagnosticLog))
+                    showDiagnosticLog = false
+                }) { Text("Copiar log") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiagnosticLog = false }) { Text("Fechar") }
+            }
+        )
     }
 }
 
