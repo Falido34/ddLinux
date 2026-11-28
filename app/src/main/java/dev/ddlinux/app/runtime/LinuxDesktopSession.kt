@@ -50,7 +50,7 @@ class LinuxDesktopSession(private val context: Context) {
             put("TERM", "xterm-256color")
             put("LANG", "C.UTF-8")
             put("XDG_RUNTIME_DIR", "/run/user/0")
-            put("WAYLAND_DISPLAY", "wayland-1")
+            put("WAYLAND_DISPLAY", "wayland-0")
             put("QT_QPA_PLATFORM", "wayland")
             put("GDK_BACKEND", "wayland")
             put("DD_DEBUG_DIR", "/root/.cache/ddlinux")
@@ -65,7 +65,7 @@ class LinuxDesktopSession(private val context: Context) {
                 }
             }.onFailure { RuntimeLog.write(context, "WARN", "Falha lendo log do desktop: ${it.message}") }
         }
-        RuntimeLog.write(context, "INFO", "Sessão KDE iniciada pelo PRoot; WAYLAND_DISPLAY=wayland-1")
+        RuntimeLog.write(context, "INFO", "Sessão KDE iniciada pelo PRoot; WAYLAND_DISPLAY=wayland-0")
         process
     }
 }
