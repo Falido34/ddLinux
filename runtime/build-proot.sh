@@ -34,7 +34,7 @@ fi
   mkdir -p "$TALLOC/lib" "$TALLOC/include"
   "$AR" rcs "$TALLOC/lib/libtalloc.a" bin/default/talloc*.o
   cp talloc.h "$TALLOC/include/"
-  cp COPYING "$TALLOC/COPYING"
+  # talloc source tarball does not ship a COPYING file; bundle the canonical license below.
 )
 
 # Fetch the exact Termux-maintained PRoot source revision; never use a binary release.
