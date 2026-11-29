@@ -63,6 +63,10 @@ class WaylandDesktopController(private val context: Context) {
         }
 
         firstFrameReceived = false
+        WaylandCompositor.nativeResetFirstFrame()
+        // Configure the initial Android output before the compositor thread starts.
+        // nativeResizeOutput() is retained after startup to notify the Wayland output.
+        WaylandCompositor.nativeSetOutputSize(width, height)
         if (compositorStarted.compareAndSet(false, true)) {
             try {
                 val driver = NativeGraphicsInstaller.prepare(context)
