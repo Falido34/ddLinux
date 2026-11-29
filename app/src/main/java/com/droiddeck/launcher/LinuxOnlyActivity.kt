@@ -106,11 +106,28 @@ class LinuxOnlyActivity : Activity() {
             }
             page.addView(line, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         }
+        val programs = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; background = rounded(panel, 16)
+            setPadding(dp(14), dp(14), dp(12), dp(14)); isClickable = true; isFocusable = true
+            setOnClickListener { openPrograms() }
+        }
+        programs.addView(TextView(this).apply { text = "＋"; textSize = 24f; setTextColor(blue) }, match(-2))
+        programs.addView(TextView(this).apply {
+            text = "Programas Linux"; textSize = 16f; setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD; setPadding(0, dp(7), 0, dp(4))
+        }, match(-2))
+        programs.addView(TextView(this).apply {
+            text = "Instale aplicativos e abra seus programas"; textSize = 12f; setTextColor(muted)
+        }, match(-2))
+        page.addView(programs, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         setContentView(scroll)
     }
 
     private data class Card(val icon: String, val title: String, val subtitle: String, val action: () -> Unit)
     private fun match(height: Int) = LinearLayout.LayoutParams(-1, height)
+    private fun openPrograms() {
+        startActivity(Intent(this, LinuxProgramsActivity::class.java))
+    }
     private fun openFiles() {
         startActivity(Intent(this, com.droiddeck.launcher.files.FileManagerActivity::class.java))
     }
