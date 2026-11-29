@@ -291,5 +291,3 @@ class WaylandDesktopController(private val context: Context) {
         val compositorStarted = AtomicBoolean(false)
     }
 }
-
-[executed on device: localhost (acab4205-99ed-4c27-a921-3960f6f570c7)]
