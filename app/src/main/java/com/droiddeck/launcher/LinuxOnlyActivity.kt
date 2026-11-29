@@ -69,12 +69,11 @@ class LinuxOnlyActivity : Activity() {
         }, match(-2))
         page.addView(start, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
 
+        // Keep only actions that are independently implemented in ddLinux.
+        // Terminal, apps, package management and desktop settings are available
+        // inside the Linux desktop and should not be presented as fake shortcuts.
         val rows = listOf(
             listOf(Card("▤", "Arquivos", "Pastas e documentos") { openFiles() },
-                   Card(">_", "Terminal", "Comandos Linux") { launchDesktop() }),
-            listOf(Card("▦", "Aplicativos", "Programas instalados") { launchDesktop() },
-                   Card("↓", "Instalar pacotes", "Gerenciador de pacotes") { launchDesktop() }),
-            listOf(Card("⚙", "Configurações", "Preferências do Linux") { launchDesktop() },
                    Card("◉", "Sistema", "CPU, RAM e arquitetura") { showSystemInfo() })
         )
         rows.forEach { row ->
