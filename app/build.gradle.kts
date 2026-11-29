@@ -20,6 +20,9 @@ android {
 
     signingConfigs {
         val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+        if (System.getenv("CI") == "true" && keystorePath.isNullOrBlank()) {
+            throw GradleException("CI APK builds require the permanent Android signing keystore. Configure the four ANDROID_KEYSTORE_* repository secrets.")
+        }
         if (!keystorePath.isNullOrBlank()) {
             create("persistent") {
                 storeFile = file(keystorePath)
