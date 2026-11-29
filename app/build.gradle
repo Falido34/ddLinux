@@ -132,8 +132,8 @@ android {
         applicationId "dev.ddlinux.app"
         minSdkVersion 26
         targetSdkVersion 34
-        versionCode 100011
-        versionName "0.1.100011"
+        versionCode 100012
+        versionName "0.1.100012"
         buildConfigField "String", "BUILD_LABEL", "\"${escapedBuildLabel}\""
         buildConfigField "String", "SOURCE_COMMIT", "\"${sourceCommit}\""
         buildConfigField "int", "PR_NUMBER", "${prNumber}"
