@@ -27,6 +27,7 @@ class LinuxProgramsActivity : Activity() {
     private val muted = Color.rgb(183, 187, 197)
     private lateinit var content: LinearLayout
     private var importing = false
+    private var waitingForStorageAccess = false
     private var progress: TextView? = null
     private val pickAppImage = 4107
 
@@ -64,8 +65,30 @@ class LinuxProgramsActivity : Activity() {
             Toast.makeText(this, "Instale e prepare o ambiente Linux primeiro.", Toast.LENGTH_LONG).show(); return
         }
         if (importing) return
+        if (com.droiddeck.launcher.files.AllFilesAccess.missing()) {
+            waitingForStorageAccess = true
+            Toast.makeText(this, "Permita o acesso a todos os arquivos para visualizar os AppImages em Downloads.", Toast.LENGTH_LONG).show()
+            com.droiddeck.launcher.files.AllFilesAccess.open(this)
+            return
+        }
+        openAppImagePicker()
+    }
+
+    private fun openAppImagePicker() {
         val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).path
+        if (!File(downloads).isDirectory || !File(downloads).canRead()) {
+            Toast.makeText(this, "Não foi possível acessar Downloads. Verifique a permissão de arquivos.", Toast.LENGTH_LONG).show()
+            return
+        }
         startActivityForResult(InAppFilePicker.buildIntent(this, listOf("appimage"), "Escolher arquivo AppImage", downloads), pickAppImage)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (waitingForStorageAccess && !com.droiddeck.launcher.files.AllFilesAccess.missing()) {
+            waitingForStorageAccess = false
+            openAppImagePicker()
+        }
     }
 
     @Deprecated("Legacy result callback used by the app's in-app file picker")
