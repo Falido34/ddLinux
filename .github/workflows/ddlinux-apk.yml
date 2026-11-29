@@ -25,23 +25,20 @@ jobs:
         with:
           packages: platform-tools
       - name: Install Android toolchains
-        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;30.0.16248370" "cmake;3.22.1"
+        run: yes | sdkmanager --licenses >/dev/null; sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;30.0.16248370" "cmake;3.22.1"
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Prepare DirectAudio runtime assets
+      - name: Cache Gradle and prepared Linux build inputs
+        uses: gradle/actions/setup-gradle@v4
+      - name: Build and verify complete ddLinux runtime and APK
         env:
-          NDK: ${{ env.ANDROID_HOME }}/ndk/30.0.16248370
-        run: python3 tools/components/prepare.py directaudio
-      - name: Build ARM64 PRoot runtime
-        env:
-          NDK: ${{ env.ANDROID_HOME }}/ndk/30.0.16248370
-        run: bash tools/proot/build.sh app/src/main/jniLibs/arm64-v8a
-      - name: Build verified add-on packs
-        run: bash tools/packs/build.sh app/build/packs
-      - name: Build ddLinux release APK
-        run: ./gradlew --no-daemon :app:assembleRelease -PskipRust=true
+          GH_TOKEN: ${{ github.token }}
+          DROIDDECK_SKIP_RUST: '1'
+          DROIDDECK_CI_COMPONENTS: '1'
+          DROIDDECK_BUILD_VARIANT: release
+        run: bash tools/build_local.sh
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
