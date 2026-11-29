@@ -145,8 +145,10 @@ reuse_ci_components() {
         && -z "${requested_image}" ]] || return 1
     local base branch candidates run artifact archive part
     base=$(git -C "${repo_root}" merge-base HEAD origin/main 2>/dev/null || true)
-    branch=$(git -C "${repo_root}" branch --show-current)
-    # Reuse artifacts from this repository and the current build branch, not only main.
+    branch=${DROIDDECK_CI_BRANCH:-$(git -C "${repo_root}" branch --show-current)}
+    [[ -n "${branch}" ]] || branch=${GITHUB_REF_NAME:-main}
+    echo "components: looking for prepared CI artifacts on branch ${branch}"
+    # GitHub Actions checks out a detached HEAD, so use GITHUB_REF_NAME when no branch is configured.
     candidates=$(gh api "repos/${github_repo}/actions/artifacts?name=prepared-components&per_page=100" \
         -q "[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == \"${branch}\")
               | select(.workflow_run.head_repository_id == .workflow_run.repository_id)]
@@ -154,6 +156,10 @@ reuse_ci_components() {
     mkdir -p "${ci_cache}"
     # CI keeps these artifacts for 14 days.
     find "${ci_cache}" -mindepth 1 -maxdepth 1 -mtime +14 -exec rm -rf {} +
+    if [[ -z "${candidates}" ]]; then
+        echo "components: no prepared-components artifact found for ${github_repo}@${branch}" >&2
+        return 1
+    fi
     for candidate in ${candidates}; do
         run=${candidate%%:*}
         artifact=${candidate#*:}
@@ -166,6 +172,7 @@ reuse_ci_components() {
             rm -rf "${part}"
             [[ -f "${archive}" ]] || continue
         fi
+        echo "components: validating prepared artifact from CI run ${run}"
         if python3 "${repo_root}/tools/components/reuse.py" "${archive}"; then
             ci_run=${run}
             return 0

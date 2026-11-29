@@ -36,6 +36,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DROIDDECK_GITHUB_REPOSITORY: Falido34/ddLinux
+          DROIDDECK_CI_BRANCH: ${{ github.ref_name }}
           DROIDDECK_SKIP_RUST: '1'
           DROIDDECK_CI_COMPONENTS: '1'
           DROIDDECK_BUILD_VARIANT: release
