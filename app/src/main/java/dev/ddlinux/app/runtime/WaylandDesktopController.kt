@@ -1,8 +1,12 @@
 package dev.ddlinux.app.runtime
 
 import android.content.Context
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.system.Os
 import android.util.Log
+import android.view.Choreographer
 import android.view.Surface
 import com.droiddeck.launcher.wayland.WaylandCompositor
 import java.io.File
@@ -15,10 +19,18 @@ import kotlinx.coroutines.delay
  * otherwise the compositor can create a Wayland socket while having no usable output.
  */
 class WaylandDesktopController(private val context: Context) {
-    private val compositorStarted = AtomicBoolean(false)
+    // The native DroidDeck compositor is process-global, not owned by a Compose screen.
+    // Keep one native instance across navigation and reattach its Android Surface.
     private val desktopSession = LinuxDesktopSession(context)
     private val runtimeDirectory = File(context.filesDir, "wayland-runtime")
     private val nativeLog = File(runtimeDirectory, "wayland.log")
+    // Drive VSync from the Android UI Looper, the same supported mode used by
+    // DroidDeck's CompositorHost when its dedicated display thread is disabled.
+    // This also keeps Surface callbacks and Choreographer callbacks on one Looper.
+    private val mainHandler = Handler(Looper.getMainLooper())
+    @Volatile private var vsyncRunning = false
+    @Volatile private var vsyncGeneration = 0
+    @Volatile private var useLegacyFrameCallback = false
     @Volatile private var process: Process? = null
     @Volatile var onStatus: ((String) -> Unit)? = null
     @Volatile private var firstFrameReceived = false
@@ -27,6 +39,83 @@ class WaylandDesktopController(private val context: Context) {
         firstFrameReceived = true
         RuntimeLog.write(context, "INFO", "Primeiro quadro Wayland apresentado na tela Android.")
         onStatus?.invoke("Desktop KDE exibido com sucesso.")
+    }
+
+    private fun postVsync(generation: Int) {
+        val choreographer = Choreographer.getInstance()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !useLegacyFrameCallback) {
+            choreographer.postVsyncCallback { data ->
+                if (generation != vsyncGeneration) return@postVsyncCallback
+                try {
+                    val timelines = data.frameTimelines
+                    val preferred = data.preferredFrameTimeline
+                    val period = if (timelines.size > 1) {
+                        timelines[1].expectedPresentationTimeNanos - timelines[0].expectedPresentationTimeNanos
+                    } else 0L
+                    WaylandCompositor.nativeFrameTimeline(
+                        preferred.expectedPresentationTimeNanos, preferred.deadlineNanos, period
+                    )
+                    WaylandCompositor.nativeVsync(data.frameTimeNanos)
+                } catch (t: Throwable) {
+                    // A timeline API failure must not silently kill the VSync chain.
+                    useLegacyFrameCallback = true
+                    RuntimeLog.write(context, "WARN", "VSync timeline falhou; alternando para FrameCallback: ${t.message}")
+                    runCatching { WaylandCompositor.nativeVsync(data.frameTimeNanos) }
+                        .onFailure { RuntimeLog.write(context, "ERROR", "Falha enviando VSync ao compositor: ${it.message}") }
+                }
+                if (vsyncRunning) postVsync(generation)
+            }
+        } else {
+            choreographer.postFrameCallback { frameTimeNanos ->
+                if (generation != vsyncGeneration) return@postFrameCallback
+                runCatching { WaylandCompositor.nativeVsync(frameTimeNanos) }
+                    .onFailure { RuntimeLog.write(context, "ERROR", "Falha enviando VSync ao compositor: ${it.message}") }
+                if (vsyncRunning) postVsync(generation)
+            }
+        }
+    }
+
+    @Synchronized
+    private fun startVsync() {
+        if (vsyncRunning) return
+        val generation = ++vsyncGeneration
+        vsyncRunning = true
+        mainHandler.post {
+            if (generation != vsyncGeneration || !vsyncRunning) return@post
+            // Kick the pending ANativeWindow request immediately; later ticks are
+            // paced by Choreographer as in DroidDeck.
+            runCatching { WaylandCompositor.nativeVsync(System.nanoTime()) }
+                .onFailure { RuntimeLog.write(context, "ERROR", "Falha no VSync inicial: ${it.message}") }
+            postVsync(generation)
+        }
+        WaylandCompositor.nativeLog("screen", "ddLinux: VSync do Choreographer no Looper principal Android")
+    }
+
+    @Synchronized
+    private fun stopVsync() {
+        vsyncRunning = false
+        vsyncGeneration++
+    }
+
+    private fun monitorSurfaceHandshake(reason: String) {
+        Thread({
+            // Native wait accepts at most 10 seconds per call; retry asynchronously.
+            val attached = runCatching {
+                var confirmed = false
+                repeat(3) {
+                    if (!confirmed) confirmed = WaylandCompositor.nativeWaitSurface(10000)
+                }
+                confirmed
+            }.getOrDefault(false)
+            if (attached) {
+                RuntimeLog.write(context, "INFO", "Superfície Android confirmada pelo compositor nativo ($reason).")
+            } else {
+                val fault = runCatching { WaylandCompositor.compositorFault() }.getOrDefault("")
+                val driver = runCatching { WaylandCompositor.displayDriver() }.getOrDefault("")
+                RuntimeLog.write(context, "ERROR", "Compositor ainda não confirmou a superfície após 30s ($reason). Driver=$driver; falha=$fault")
+                appendNativeLog()
+            }
+        }, "ddlinux-surface-handshake").apply { isDaemon = true; start() }
     }
 
     suspend fun start(surface: Surface, width: Int, height: Int): String {
@@ -43,9 +132,8 @@ class WaylandDesktopController(private val context: Context) {
 
         if (process?.isAlive == true) {
             WaylandCompositor.nativeSetSurface(surface)
-            if (!WaylandCompositor.nativeWaitSurface(5000)) {
-                throw IllegalStateException("O compositor não aplicou a nova superfície Android.")
-            }
+            startVsync()
+            monitorSurfaceHandshake("reconexão")
             WaylandCompositor.nativeResizeOutput(width, height)
             return "Sessão KDE ativa. Saída atualizada para ${width}x${height}; aguardando quadro."
         }
@@ -78,9 +166,10 @@ class WaylandDesktopController(private val context: Context) {
                     context.applicationInfo.nativeLibraryDir,
                     true
                 )
-                if (!WaylandCompositor.nativeWaitSurface(5000)) {
-                    throw IllegalStateException("O compositor nativo não confirmou a superfície Android em 5 segundos.")
-                }
+                startVsync()
+                // Match DroidDeck: compositor startup is asynchronous. Do not hold
+                // the Linux desktop behind a synchronous surface-ack timeout.
+                monitorSurfaceHandshake("inicialização")
                 WaylandCompositor.nativeResizeOutput(width, height)
                 RuntimeLog.write(context, "INFO", "Compositor DroidDeck iniciado. Driver: ${driver.description}; saída: ${width}x${height}; log nativo: ${nativeLog.absolutePath}")
             } catch (t: Throwable) {
@@ -90,9 +179,8 @@ class WaylandDesktopController(private val context: Context) {
             }
         } else {
             WaylandCompositor.nativeSetSurface(surface)
-            if (!WaylandCompositor.nativeWaitSurface(5000)) {
-                throw IllegalStateException("O compositor não confirmou a superfície Android.")
-            }
+            startVsync()
+            monitorSurfaceHandshake("anexação")
             WaylandCompositor.nativeResizeOutput(width, height)
         }
 
@@ -187,6 +275,7 @@ class WaylandDesktopController(private val context: Context) {
     }
 
     fun stop() {
+        stopVsync()
         process?.let {
             if (it.isAlive) {
                 it.destroy()
@@ -197,4 +286,10 @@ class WaylandDesktopController(private val context: Context) {
         WaylandCompositor.clearFirstFrameListener(firstFrameListener)
         if (compositorStarted.get()) runCatching { WaylandCompositor.nativeSetSurface(null) }
     }
+
+    private companion object {
+        val compositorStarted = AtomicBoolean(false)
+    }
 }
+
+[executed on device: localhost (acab4205-99ed-4c27-a921-3960f6f570c7)]
