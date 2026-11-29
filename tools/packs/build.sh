@@ -92,13 +92,26 @@ pack directaudio "$repo/app/src/main/assets/directaudio" \
     linux-wine11/version.txt linux-wine11-systhread/version.txt
 pack tracking "$work/tracking" hand_landmarker.task hand_landmarker_lite.task pose_landmarker_lite.task \
     libopencv_java4.so libmediapipe_tasks_jni.so
-pack xbox "$linuxfs/droiddeck-xbox" version xodus-cli xodus-service
-pack comet "$linuxfs/droiddeck-comet" version comet
-pack powervr "$repo/app/src/main/assets/hybris" runtime.tzst version.txt
-[ ! -f "$linuxfs/droiddeck-ubisoft/droiddeck-upc.exe" ] || pack ubisoft "$linuxfs/droiddeck-ubisoft" droiddeck-upc.exe
-[ ! -f "$linuxfs/droiddeck-rockstar/Launcher64.exe" ] || pack rockstar "$linuxfs/droiddeck-rockstar" Launcher32.exe Launcher64.exe
-[ ! -f "$linuxfs/droiddeck-dirt/ws2_32.dll" ] || pack dirt "$linuxfs/droiddeck-dirt" ws2_32.dll
-[ ! -f "$linuxfs/droiddeck-epic/EpicGamesLauncher.exe" ] || pack epic "$linuxfs/droiddeck-epic" EpicGamesLauncher.exe
+pack_optional() {
+    local name=$1 src=$2
+    shift 2
+    local complete=1 required
+    for required in "$@"; do [ -f "$src/$required" ] || complete=0; done
+    if [ "$complete" = 1 ]; then
+        pack "$name" "$src" "$@"
+    else
+        mkdir -p "$work/empty-$name"
+        pack "$name" "$work/empty-$name"
+        echo "$name omitted: not part of this Linux-only build"
+    fi
+}
+pack_optional xbox "$linuxfs/droiddeck-xbox" version xodus-cli xodus-service
+pack_optional comet "$linuxfs/droiddeck-comet" version comet
+pack_optional powervr "$repo/app/src/main/assets/hybris" runtime.tzst version.txt
+pack_optional ubisoft "$linuxfs/droiddeck-ubisoft" droiddeck-upc.exe
+pack_optional rockstar "$linuxfs/droiddeck-rockstar" Launcher32.exe Launcher64.exe
+pack_optional dirt "$linuxfs/droiddeck-dirt" ws2_32.dll
+pack_optional epic "$linuxfs/droiddeck-epic" EpicGamesLauncher.exe
 
 mkdir "$work/butler"
 fetch "https://broth.itch.zone/butler/linux-arm64/${BUTLER_VERSION}/archive/default" \
