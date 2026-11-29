@@ -143,13 +143,14 @@ reuse_ci_components() {
     . "${repo_root}/tools/ci/toolchains.env"
     [[ "${ndk_version}" == "${CI_ANDROID_NDK_VERSION}" && -z "${DROIDDECK_PA13_SOURCE_DIR:-}" && -z "${VK_INCLUDE:-}" \
         && -z "${requested_image}" ]] || return 1
-    local base candidates run artifact archive part
+    local base branch candidates run artifact archive part
     base=$(git -C "${repo_root}" merge-base HEAD origin/main 2>/dev/null || true)
-    # Only runs of this repository's own main: a fork's pull request can also name its branch main.
+    branch=$(git -C "${repo_root}" branch --show-current)
+    # Reuse artifacts from this repository and the current build branch, not only main.
     candidates=$(gh api "repos/${github_repo}/actions/artifacts?name=prepared-components&per_page=100" \
-        -q "[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == \"main\")
+        -q "[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == \"${branch}\")
               | select(.workflow_run.head_repository_id == .workflow_run.repository_id)]
-            | sort_by(.workflow_run.head_sha != \"${base}\") | .[:3][] | \"\(.workflow_run.id):\(.id)\"" 2>/dev/null) || return 1
+            | sort_by(.workflow_run.head_sha != \"${base}\") | .[:5][] | \"\(.workflow_run.id):\(.id)\"" 2>/dev/null) || return 1
     mkdir -p "${ci_cache}"
     # CI keeps these artifacts for 14 days.
     find "${ci_cache}" -mindepth 1 -maxdepth 1 -mtime +14 -exec rm -rf {} +
@@ -187,7 +188,7 @@ git_common=$(git -C "${repo_root}" rev-parse --path-format=absolute --git-common
 proot_out="${repo_root}/app/src/main/jniLibs/arm64-v8a"
 if reuse_ci_components; then
     ci_components=1
-    echo "components: every recipe identity matches main CI run ${ci_run}; reusing its prepared components (DROIDDECK_CI_COMPONENTS=0 builds them here)"
+    echo "components: every recipe identity matches CI run ${ci_run}; reusing its prepared components (DROIDDECK_CI_COMPONENTS=0 builds them here)"
 else
     rm -rf -- "${linuxfs_dir}"
     mkdir -p "${linuxfs_dir}"
