@@ -4,7 +4,10 @@ dir=${1:?usage: droiddeck-appimage-run <imported AppImage directory> [args...]}
 shift
 export APPDIR=$dir/app
 unset APPIMAGE
-export ARGV0=$(cat "$dir/name" 2>/dev/null || basename "$dir")
+app_name=$(cat "$dir/name" 2>/dev/null || basename "$dir")
+# ARGV0 is the original executable path expected by AppImage AppRun scripts.
+# The human-readable label belongs in logs, not in ARGV0.
+export ARGV0="$APPDIR/AppRun"
 if [ ! -x "$APPDIR/AppRun" ]; then
   echo "droiddeck-appimage-run: $APPDIR/AppRun is missing; import the AppImage again" >&2
   exit 127
@@ -68,7 +71,7 @@ fi
 gpu=("${BASH_SOURCE[0]%/*}/droiddeck-game-gpu")
 [ ${#flags[@]} -gt 0 ] && gpu+=(--chromium)
 run=("${gpu[@]}" -- "${run[@]}")
-echo "== appimage $ARGV0 ($APPDIR) ${flags[*]} FEX $fex Qt $qt${QT_QPA_PLATFORM:+ ($QT_QPA_PLATFORM)}"
+echo "== appimage $app_name ($APPDIR) ${flags[*]} FEX $fex Qt $qt${QT_QPA_PLATFORM:+ ($QT_QPA_PLATFORM)}"
 cd "$APPDIR" || exit 1
 started=$(mktemp "${TMPDIR:-/tmp}/droiddeck-appimage.XXXXXX")
 case ${DBUS_SESSION_BUS_ADDRESS:-} in
@@ -82,15 +85,15 @@ case ${DBUS_SESSION_BUS_ADDRESS:-} in
 esac
 rc=$?
 if [ "$rc" -gt 128 ]; then
-  echo "== appimage $ARGV0: ended by signal $((rc - 128)) ($(kill -l $((rc - 128)) 2>/dev/null))"
+  echo "== appimage $app_name: ended by signal $((rc - 128)) ($(kill -l $((rc - 128)) 2>/dev/null))"
 else
-  echo "== appimage $ARGV0: exited with status $rc"
+  echo "== appimage $app_name: exited with status $rc"
 fi
 if [ "$rc" -ne 0 ] && [ -n "$started" ]; then
   find "${HOME:-/root}/.local/share" "${HOME:-/root}/.config" "${HOME:-/root}/.cache" -maxdepth 4 -type f \
     \( -iname '*.log' -o -iname '*log*.txt' \) -newer "$started" -size -64M 2>/dev/null | head -n 3 |
     while IFS= read -r log; do
-      echo "== appimage $ARGV0: end of $log"
+      echo "== appimage $app_name: end of $log"
       tail -n 40 "$log" | LC_ALL=C tr -cd '\11\12\40-\176' | cut -c1-400
     done
 fi
