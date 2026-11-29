@@ -59,7 +59,7 @@ if "#include <string.h>" not in s:
     marker = "#include <stdlib.h>\n"
     if marker not in s:
         raise SystemExit("Cannot locate stdlib include in ashmem_memfd.c")
-    s = s.replace(marker, marker + "#include <string.h>\\n", 1)
+    s = s.replace(marker, marker + "#include <string.h>\n", 1)
     p.write_text(s)
 PY
 
@@ -83,7 +83,7 @@ printf '%s\n' "$PROOT_COMMIT" > "$LICENSES/PROOT-COMMIT"
 printf '%s\n' "$TALLOC_VERSION $TALLOC_SHA256" > "$LICENSES/TALLOC-SOURCE"
 READELF="$TOOLCHAIN/llvm-readelf"
 test -x "$READELF" || { echo "llvm-readelf missing: $READELF" >&2; exit 1; }
-"$READELF" -h "$OUT/libproot.so" | grep -q "AArch64" || {
+"$READELF" -h "$OUT/libproot.so" | grep -Eqi "AArch64|EM_AARCH64" || {
   echo "PRoot output is not an AArch64 ELF" >&2; exit 1;
 }
 if "$READELF" -d "$OUT/libproot.so" | grep -q "libtalloc"; then
