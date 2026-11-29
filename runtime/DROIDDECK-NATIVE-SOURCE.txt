@@ -7,4 +7,6 @@ Upstream project: https://github.com/Droid-Deck/DroidDeck
 The native source used for the ddLinux build is preserved in
 runtime/droiddeck-native-src-0.7.11.tar.gz in the ddLinux source repository.
 The upstream project is licensed under GNU GPL version 3; see
-DROIDDECK-GPL-3.0.txt. ddLinux-specific adaptations are documented in the repository.
+DROIDDECK-GPL-3.0.txt. The optional QuestXR/OpenXR VR target is disabled by default because the
+2D Android desktop does not use it and it requires a separate OpenXR SDK.
+ddLinux-specific adaptations are documented in the repository.
