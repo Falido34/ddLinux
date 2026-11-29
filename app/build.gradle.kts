@@ -21,7 +21,7 @@ android {
     signingConfigs {
         val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
         if (!keystorePath.isNullOrBlank()) {
-            create("release") {
+            create("persistent") {
                 storeFile = file(keystorePath)
                 storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("ANDROID_KEY_ALIAS")
@@ -31,10 +31,17 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            // CI debug APKs must use the same permanent key as release APKs,
+            // otherwise Android rejects installing one build over the other.
+            if (!System.getenv("ANDROID_KEYSTORE_PATH").isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("persistent")
+            }
+        }
         getByName("release") {
             isMinifyEnabled = false
             if (!System.getenv("ANDROID_KEYSTORE_PATH").isNullOrBlank()) {
-                signingConfig = signingConfigs.getByName("release")
+                signingConfig = signingConfigs.getByName("persistent")
             }
         }
     }
