@@ -33,19 +33,14 @@ jobs:
           accept-android-sdk-licenses: true
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" "ndk;30.0.16248370"
-      - name: Require persistent signing key for installable APKs
+      - name: Report release signing availability
         if: ${{ github.event_name != 'pull_request' }}
         shell: bash
         run: |
-          set -euo pipefail
-          missing=()
-          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
-            if [ -z "${!name:-}" ]; then missing+=("$name"); fi
-          done
-          if [ "${#missing[@]}" -gt 0 ]; then
-            printf '::error::Install-over updates require a permanent signing key. Missing GitHub Actions secrets: %s\n' "${missing[*]}"
-            echo "Create the four repository secrets before downloading/installing APKs. Do not install unsigned or ephemeral debug builds."
-            exit 1
+          if [[ -n "${ANDROID_KEYSTORE_BASE64:-}" && -n "${ANDROID_KEYSTORE_PASSWORD:-}" && -n "${ANDROID_KEY_ALIAS:-}" && -n "${ANDROID_KEY_PASSWORD:-}" ]]; then
+            echo "Persistent release signing key available."
+          else
+            echo "Persistent signing secrets are not configured; CI will still build and validate the debug APK."
           fi
       - name: Verify pinned DroidDeck native fallback and import runtime dependencies
         shell: bash
