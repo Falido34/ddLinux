@@ -28,6 +28,10 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Prepare DirectAudio runtime assets
+        env:
+          NDK: ${{ env.ANDROID_HOME }}/ndk/30.0.16248370
+        run: python3 tools/components/prepare.py directaudio
       - name: Build ARM64 PRoot runtime
         env:
           NDK: ${{ env.ANDROID_HOME }}/ndk/30.0.16248370
