@@ -7,3 +7,8 @@ local.properties
 /app/build
 .externalNativeBuild
 .cxx
+
+# Local Android/Termux build artifacts
+.kotlin/
+.runtime-build/
+*.bak-*

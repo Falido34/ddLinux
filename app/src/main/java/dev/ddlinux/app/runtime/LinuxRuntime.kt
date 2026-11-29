@@ -92,7 +92,7 @@ class LinuxRuntime(private val context: Context) {
         }
 
         try {
-            val process = ProcessBuilder(engine.absolutePath, "--version")
+            val process = ProcessBuilder(HostExecutable.command(engine.absolutePath, "--version"))
                 .redirectErrorStream(true)
             process.environment()["PROOT_LOADER"] = loader.absolutePath
             val loader32 = File(nativeDir, "libproot-loader32.so")
@@ -129,13 +129,14 @@ class LinuxRuntime(private val context: Context) {
             }
             val guestPath = "/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin"
             val child = ProcessBuilder(
-                engine.absolutePath, "-r", rootfs.absolutePath, "-w", "/",
+                HostExecutable.command(engine.absolutePath, "-r", rootfs.absolutePath, "-w", "/",
                 "/bin/sh", "-c",
                 "export PATH='$guestPath'; " +
                     "echo DDLINUX_ROOTFS_OK; " +
                     "echo PATH=\$PATH; " +
                     "for cmd in uname id cat; do command -v \$cmd || true; done; " +
                     "uname -m; id; cat /etc/os-release"
+                )
             ).redirectErrorStream(true).apply {
                 environment()["PROOT_LOADER"] = loader.absolutePath
                 environment()["PROOT_TMP_DIR"] = prootTmp.absolutePath

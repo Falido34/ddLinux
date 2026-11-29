@@ -4,9 +4,28 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val pinnedDroidDeckNdk = "30.0.16248370"
+val androidSdk = System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT") ?: ""
+val nativeSourceArchive = file("src/main/cpp/CMakeLists.txt").isFile
+val nativeToolchainAvailable = nativeSourceArchive &&
+    androidSdk.isNotBlank() && file("$androidSdk/ndk/$pinnedDroidDeckNdk").isDirectory
+
 android {
     namespace = "dev.ddlinux.app"
     compileSdk = 35
+    if (nativeToolchainAvailable) {
+        ndkVersion = pinnedDroidDeckNdk
+        externalNativeBuild {
+            cmake {
+                path = file("src/main/cpp/CMakeLists.txt")
+                version = "3.22.1"
+            }
+        }
+    }
+
+    sourceSets.getByName("main").jniLibs.srcDir(
+        if (nativeToolchainAvailable) "src/main/jniLibs" else "src/main/jniLibs-fallback"
+    )
 
     defaultConfig {
         applicationId = "dev.ddlinux.app"
@@ -16,6 +35,11 @@ android {
         versionCode = System.getenv("DD_VERSION_CODE")?.toIntOrNull() ?: 1
         versionName = System.getenv("DD_VERSION_NAME") ?: "0.1.0"
         ndk { abiFilters += listOf("arm64-v8a") }
+        if (nativeToolchainAvailable) {
+            externalNativeBuild {
+                cmake { arguments += listOf("-DANDROID_STL=c++_shared") }
+            }
+        }
     }
 
     signingConfigs {

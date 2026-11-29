@@ -48,8 +48,8 @@ private fun DdLinuxApp() {
     var tab by remember { mutableIntStateOf(0) }
     Scaffold(bottomBar = {
         NavigationBar {
-            val labels = listOf("Início", "Loja", "Desktop", "Terminal", "Ferramentas")
-            val icons = listOf(Icons.Default.Home, Icons.Default.Store, Icons.Default.DesktopWindows, Icons.Default.Terminal, Icons.Default.Build)
+            val labels = listOf("Início", "Loja", "Desktop", "Terminal", "Ferramentas", "Drivers")
+            val icons = listOf(Icons.Default.Home, Icons.Default.Store, Icons.Default.DesktopWindows, Icons.Default.Terminal, Icons.Default.Build, Icons.Default.Memory)
             labels.forEachIndexed { index, label ->
                 NavigationBarItem(selected = tab == index, onClick = { tab = index },
                     icon = { Icon(icons[index], contentDescription = null) }, label = { Text(label) })
@@ -61,7 +61,8 @@ private fun DdLinuxApp() {
             1 -> StoreScreen(Modifier.padding(padding))
             2 -> DesktopScreen(Modifier.padding(padding))
             3 -> TerminalScreen(Modifier.padding(padding))
-            else -> RuntimeScreen(Modifier.padding(padding))
+            4 -> RuntimeScreen(Modifier.padding(padding))
+            else -> GraphicsDriversScreen(Modifier.padding(padding))
         }
     }
 }

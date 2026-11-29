@@ -44,13 +44,13 @@ class LinuxDesktopSession(private val context: Context) {
 
         val temp = File(context.filesDir, "linux/proot-tmp")
         if (!temp.exists() && !temp.mkdirs()) throw IllegalStateException("Não foi possível criar temporários PRoot")
-        val builder = ProcessBuilder(
+        val builder = ProcessBuilder(HostExecutable.command(
             engine.absolutePath,
             "-r", rootfs.absolutePath,
             "-b", runtimeDirectory.absolutePath + ":/run/user/0",
             "-w", "/root",
             "/bin/sh", "-lc", "exec /usr/local/bin/droiddeck-desktop"
-        ).redirectErrorStream(true)
+        )).redirectErrorStream(true)
         builder.environment().apply {
             put("PROOT_LOADER", loader.absolutePath)
             put("PROOT_TMP_DIR", temp.absolutePath)
@@ -65,6 +65,10 @@ class LinuxDesktopSession(private val context: Context) {
             put("QT_QPA_PLATFORM", "wayland")
             put("GDK_BACKEND", "wayland")
             put("DD_DEBUG_DIR", "/root/.cache/ddlinux")
+            val importedLinuxDriver = GraphicsDriverManager.status(context).takeIf { it.linuxInstalled }?.linuxIcd
+            if (!importedLinuxDriver.isNullOrBlank()) {
+                put("DD_VK_DRIVER", "/opt/ddlinux-turnip/$importedLinuxDriver")
+            }
             val loader32 = File(nativeDir, "libproot-loader32.so")
             if (loader32.isFile) put("PROOT_LOADER_32", loader32.absolutePath)
         }

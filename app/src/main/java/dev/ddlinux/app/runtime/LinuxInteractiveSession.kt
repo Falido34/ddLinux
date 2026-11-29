@@ -39,10 +39,10 @@ class LinuxInteractiveSession(private val context: Context) {
                 return@withContext false
             }
             try {
-                val builder = ProcessBuilder(
+                val builder = ProcessBuilder(HostExecutable.command(
                     engine.absolutePath, "-r", rootfs.absolutePath, "-w", "/root",
                     "/bin/sh"
-                ).redirectErrorStream(true)
+                )).redirectErrorStream(true)
                 builder.environment().apply {
                     put("PROOT_LOADER", loader.absolutePath)
                     put("PROOT_TMP_DIR", temp.absolutePath)

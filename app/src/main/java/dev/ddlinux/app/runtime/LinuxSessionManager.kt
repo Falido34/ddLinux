@@ -30,12 +30,12 @@ class LinuxSessionManager(private val context: Context) {
 
             try {
                 val guestPath = "/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin"
-                val processBuilder = ProcessBuilder(
+                val processBuilder = ProcessBuilder(HostExecutable.command(
                     engine.absolutePath,
                     "-r", rootfs.absolutePath,
                     "-w", "/root",
                     "/bin/sh", "-lc", command
-                ).redirectErrorStream(true)
+                )).redirectErrorStream(true)
                 processBuilder.environment().apply {
                     put("PROOT_LOADER", loader.absolutePath)
                     put("PROOT_TMP_DIR", temp.absolutePath)

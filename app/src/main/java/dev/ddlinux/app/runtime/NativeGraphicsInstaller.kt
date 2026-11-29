@@ -26,6 +26,11 @@ object NativeGraphicsInstaller {
         val adreno8xx = soc.contains("SM8735", ignoreCase = true) ||
             model.contains("25053PC47G", ignoreCase = true) ||
             model.contains("POCO F7", ignoreCase = true)
+        val imported = GraphicsDriverManager.androidDriver(context)
+        if (imported != null) {
+            Log.i(TAG, "Usando Turnip Android importado pelo usuário: ${imported.second}")
+            return DisplayDriver(imported.first, imported.second, "Turnip Android importado")
+        }
         val kgsl = File("/dev/kgsl-3d0").exists() || File("/sys/class/kgsl/kgsl-3d0").exists()
         if (!adreno8xx || !kgsl) {
             val reason = if (!adreno8xx) "GPU fora do perfil Adreno 8xx" else "KGSL não acessível; usando Vulkan do Android"
