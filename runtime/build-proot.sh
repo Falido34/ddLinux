@@ -83,8 +83,10 @@ printf '%s\n' "$PROOT_COMMIT" > "$LICENSES/PROOT-COMMIT"
 printf '%s\n' "$TALLOC_VERSION $TALLOC_SHA256" > "$LICENSES/TALLOC-SOURCE"
 READELF="$TOOLCHAIN/llvm-readelf"
 test -x "$READELF" || { echo "llvm-readelf missing: $READELF" >&2; exit 1; }
-"$READELF" -h "$OUT/libproot.so" | grep -Eqi "AArch64|EM_AARCH64" || {
-  echo "PRoot output is not an AArch64 ELF" >&2; exit 1;
+ELF_DESCRIPTION="$(file "$OUT/libproot.so")"
+echo "$ELF_DESCRIPTION"
+grep -qi "aarch64" <<< "$ELF_DESCRIPTION" || {
+  echo "PRoot output is not an AArch64 ELF" >&2; "$READELF" -h "$OUT/libproot.so" >&2; exit 1;
 }
 if "$READELF" -d "$OUT/libproot.so" | grep -q "libtalloc"; then
   echo "Unexpected dynamic libtalloc dependency; talloc must be statically linked" >&2
