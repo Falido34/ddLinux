@@ -53,6 +53,8 @@ class WaylandDesktopController(private val context: Context) {
         // Native compositor reads DD_WAYLAND_LOG with getenv() during startup.
         // Android's Os.setenv is process-wide and must run before nativeStart.
         runCatching { nativeLog.delete() }
+        runCatching { File(context.filesDir, "logs/wayland-log-offset").delete() }
+        runCatching { File(context.filesDir, "logs/desktop-log-offset").delete() }
         WaylandCompositor.setSessionLogFile(nativeLog)
         try {
             Os.setenv("DD_WAYLAND_LOG", nativeLog.absolutePath, true)
@@ -117,13 +119,7 @@ class WaylandDesktopController(private val context: Context) {
             while (session.isAlive && !firstFrameReceived && System.currentTimeMillis() < deadline) {
                 try { Thread.sleep(1000) } catch (_: InterruptedException) { return@Thread }
                 appendNativeLog()
-                val desktopLog = File(context.filesDir, "linux/rootfs/root/.cache/ddlinux/desktop.log")
-                if (desktopLog.isFile) {
-                    runCatching {
-                        val lines = desktopLog.readLines()
-                        lines.takeLast(20).forEach { RuntimeLog.write(context, "DESKTOP_TAIL", it) }
-                    }
-                }
+                appendDesktopLog()
             }
             if (!session.isAlive) {
                 RuntimeLog.write(context, "ERROR", "Processo KDE terminou com código ${runCatching { session.exitValue() }.getOrDefault(-1)}.")
@@ -139,6 +135,24 @@ class WaylandDesktopController(private val context: Context) {
         }, "ddlinux-session-watchdog").apply { isDaemon = true; start() }
     }
 
+    private fun appendDesktopLog() {
+        val desktopLog = File(context.filesDir, "linux/rootfs/root/.cache/ddlinux/desktop.log")
+        if (!desktopLog.isFile) return
+        runCatching {
+            val marker = File(context.filesDir, "logs/desktop-log-offset")
+            val previous = marker.takeIf { it.isFile }?.readText()?.toLongOrNull() ?: 0L
+            val length = desktopLog.length()
+            if (length > previous) {
+                desktopLog.inputStream().use { input ->
+                    input.skip(previous)
+                    val bytes = input.readNBytes((length - previous).coerceAtMost(128 * 1024).toInt())
+                    if (bytes.isNotEmpty()) RuntimeLog.write(context, "DESKTOP", String(bytes))
+                }
+                marker.parentFile?.mkdirs()
+                marker.writeText(length.toString())
+            }
+        }.onFailure { RuntimeLog.write(context, "WARN", "Falha lendo log KDE: " + it.message) }
+    }
     private fun appendNativeLog() {
         if (!nativeLog.isFile) return
         runCatching {
