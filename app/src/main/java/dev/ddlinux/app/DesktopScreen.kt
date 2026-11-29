@@ -40,9 +40,15 @@ fun DesktopScreen(modifier: Modifier = Modifier) {
     var status by remember { mutableStateOf("Preparando tela gráfica…") }
     var busy by remember { mutableStateOf(false) }
     var displaySurface by remember { mutableStateOf<Surface?>(null) }
+    var displayWidth by remember { mutableStateOf(1) }
+    var displayHeight by remember { mutableStateOf(1) }
 
     DisposableEffect(controller) {
-        onDispose { controller.stop() }
+        controller.onStatus = { message -> status = message }
+        onDispose {
+            controller.onStatus = null
+            controller.stop()
+        }
     }
 
     Column(modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -61,11 +67,15 @@ fun DesktopScreen(modifier: Modifier = Modifier) {
                     holder.addCallback(object : SurfaceHolder.Callback {
                         override fun surfaceCreated(holder: SurfaceHolder) {
                             displaySurface = holder.surface
+                            displayWidth = holder.surfaceFrame.width().coerceAtLeast(1)
+                            displayHeight = holder.surfaceFrame.height().coerceAtLeast(1)
                             busy = true
                             status = "Iniciando compositor DroidDeck e sessão KDE…"
                             scope.launch {
                                 try {
-                                    val result = withContext(Dispatchers.IO) { controller.start(holder.surface) }
+                                    val result = withContext(Dispatchers.IO) {
+                                        controller.start(holder.surface, displayWidth, displayHeight)
+                                    }
                                     status = result
                                 } catch (t: Throwable) {
                                     status = "Falha ao iniciar Linux gráfico: ${t.message ?: t.javaClass.simpleName}"
@@ -76,7 +86,9 @@ fun DesktopScreen(modifier: Modifier = Modifier) {
                         }
 
                         override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-                            controller.updateSurface(holder.surface)
+                            displayWidth = width.coerceAtLeast(1)
+                            displayHeight = height.coerceAtLeast(1)
+                            controller.updateSurface(holder.surface, width, height)
                         }
 
                         override fun surfaceDestroyed(holder: SurfaceHolder) {
@@ -106,7 +118,7 @@ fun DesktopScreen(modifier: Modifier = Modifier) {
                 val surface = displaySurface
                 if (surface != null) scope.launch {
                     busy = true
-                    try { status = withContext(Dispatchers.IO) { controller.start(surface) } }
+                    try { status = withContext(Dispatchers.IO) { controller.start(surface, displayWidth, displayHeight) } }
                     catch (t: Throwable) { status = "Falha ao retomar: ${t.message ?: t.javaClass.simpleName}" }
                     finally { busy = false }
                 }
